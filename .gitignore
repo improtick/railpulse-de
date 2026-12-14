@@ -51,4 +51,6 @@ __queuestorage__/
 # --- os / editors ---
 .DS_Store
 .idea/
-*.swp
+*.swp.vscode/
+.vscode/
+.vscode/
