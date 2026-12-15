@@ -37,7 +37,8 @@ unit_tests:
   - name: stop_event_keeps_latest_version_and_skips_old_loads
     description: >
       Two polls of the same arrival: the later one (REAL, 7 min late) wins and first_seen
-      keeps the first poll. A row loaded before the look-back window is not read again.
+      keeps the first poll. A row loaded into bronze more than 3 hours (the look-back)
+      before the last run is not read again.
     model: stop_event
     overrides:
       macros:
@@ -46,7 +47,7 @@ unit_tests:
       - input: this  # sql format: works before the table exists (first build, CI)
         format: sql
         rows: |
-          select 'live' as source, timestamp'2026-12-15 12:00:00' as _ingested_ts
+          select timestamp'2026-12-15 12:00:00' as _loaded_utc
       - input: ref('stg_openboards__events')
         rows:
           - {journey_id: J1, eva: "8000105", kind: arrival, planned_utc: "2026-12-15 12:00:00", effective_utc: "2026-12-15 12:05:00", time_type: PREVIEW, is_cancelled: false, observed_utc: "2026-12-15 11:52:00", _ingested_ts: "2026-12-15 12:05:00"}

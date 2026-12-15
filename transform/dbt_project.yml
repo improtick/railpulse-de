@@ -1,17 +1,33 @@
 # RailPulse DE transformations: bronze (Auto Loader) -> silver (3NF) -> gold (star).
-# Design: docs/data-model.md and ADR-0008; silver choices: ADR-0009.
+# Design: docs/data-model.md and ADR-0008; silver: ADR-0009; gold: ADR-0010.
 name: railpulse
-version: "0.9.0"
+version: "0.10.0"
 config-version: 2
 profile: railpulse
 
 model-paths: ["models"]
 macro-paths: ["macros"]
 test-paths: ["tests"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
 clean-targets: ["target", "dbt_packages"]
 
 flags:
   send_anonymous_usage_stats: false  # no telemetry from this project
+
+vars:
+  lookback_hours: 3  # incremental look-back on _ingested_ts (macros/incremental.sql)
+
+seeds:
+  railpulse:
+    # reference data maintained in git, reviewed in pull requests
+    +schema: silver
+    +file_format: delta
+
+snapshots:
+  railpulse:
+    +schema: silver
+    +file_format: delta
 
 models:
   railpulse:
@@ -23,3 +39,19 @@ models:
     silver:
       +schema: silver
       +materialized: table
+    intermediate:
+      # reusable building blocks for gold (SCD2 ranges, claim status intervals)
+      +schema: silver
+      +materialized: view
+    gold:
+      # the star schema analysts and BI read; the column contract is enforced on every run
+      +schema: gold
+      +materialized: table
+      +contract:
+        enforced: true
+    semantic:
+      # Unity Catalog metric views: the one place every KPI is defined
+      +schema: gold
+  elementary:
+    # data observability tables (test results, run history), outside the business schemas
+    +schema: elementary

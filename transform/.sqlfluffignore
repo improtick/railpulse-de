@@ -1,0 +1,2 @@
+# Metric views are YAML (Unity Catalog metric view spec), not SQL.
+models/semantic/

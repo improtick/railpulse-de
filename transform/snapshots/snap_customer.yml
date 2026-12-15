@@ -1,0 +1,21 @@
+# SCD Type 2 for customers: silver.customer holds only the current state, so the snapshot
+# records each change (new IBAN hash, moved postcode area) with its validity range.
+# Only pseudonymised columns: raw PII never reaches the snapshot (ADR-0009, ADR-0010).
+snapshots:
+  - name: snap_customer
+    relation: ref('customer')
+    description: Every version of a pseudonymised customer, one row per change seen by dbt.
+    config:
+      unique_key: customer_id
+      strategy: check
+      check_cols: [email_hash, iban_hash, postcode_area]
+      # a customer deleted at the source (GDPR erasure, Art. 17) closes its last version
+      hard_deletes: invalidate
+      dbt_valid_to_current: "cast('9999-12-31' as timestamp)"
+    columns:
+      - name: customer_id
+        description: Source key; stays in silver, gold uses customer_sk.
+        data_tests: [not_null]
+      - name: dbt_scd_id
+        description: Unique id of the version (dbt).
+        data_tests: [unique]

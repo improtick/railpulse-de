@@ -1,0 +1,7 @@
+delay_band_sk,band,min_delay_min,max_delay_min,compensation_pct
+-2,Not applicable,,,0
+-1,Unknown,,,0
+1,on time (< 6 min),,6,0
+2,6-59 min,6,60,0
+3,60-119 min,60,120,25
+4,120+ min,120,,50

@@ -30,7 +30,9 @@ models:
       - name: last_seen_utc
         description: Time of the observation this row comes from (poll time, or history file time).
       - name: _ingested_ts
-        description: Bronze load time of that observation; the incremental high-water mark.
+        description: Bronze load time of that observation (lineage back to the raw file).
+      - name: _loaded_utc
+        description: When silver last wrote this row; the next run reads bronze rows loaded after it (minus the look-back), gold reads silver rows written after its own last run.
 
   - name: stop_event
     description: Latest known state of every arrival and departure (journey x station x kind).
@@ -99,7 +101,9 @@ models:
       - name: source
         description: live or history.
       - name: _ingested_ts
-        description: Bronze load time; the incremental high-water mark per source.
+        description: Bronze load time of that observation (lineage back to the raw file).
+      - name: _loaded_utc
+        description: When silver last wrote this row; the next run reads bronze rows loaded after it (minus the look-back), gold reads silver rows written after its own last run.
 
   - name: station_version
     description: Every version of the station master data, with when it first landed.
@@ -174,7 +178,9 @@ models:
       - name: published_utc
         description: Modified time of the DWD file the value comes from.
       - name: _ingested_ts
-        description: Bronze load time; the incremental high-water mark.
+        description: Bronze load time of that observation (lineage back to the raw file).
+      - name: _loaded_utc
+        description: When silver last wrote this row; the next run reads bronze rows loaded after it (minus the look-back), gold reads silver rows written after its own last run.
 
   - name: station_weather_map
     description: Nearest DWD station with data per railway station and product.

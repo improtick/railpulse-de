@@ -69,3 +69,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - Incremental MERGE for stop events, journeys and weather (newest observation wins, 3-hour look-back); full rebuild for the claims CDC state, including withdrawals and status history.
 - Pseudonymised customers (salted SHA-256, postcode area) with a Terraform-generated salt in the `rpde` secret scope.
 - 57 data tests, 6 unit tests (DST, latest version, look-back, service day, CDC, PII), source freshness, and sqlfluff in pre-commit; `make dbt-setup`, `dbt-debug`, `dbt-silver`, `dbt-freshness`, `dbt-full-refresh`; ADR-0009.
+
+## [0.10.0] - 2026-12-15
+### Added
+- Gold star schema in dbt: 7 conformed dimensions with `-1` unknown and `-2` not applicable members, and 5 facts (transaction `fct_stop_event` and `fct_weather_hourly`, periodic snapshots `fct_station_day` and `fct_claim_backlog_day`, accumulating snapshot `fct_claim`).
+- SCD Type 2: `dim_station` derived from every station file version (gaps and islands), `dim_customer` from the dbt snapshot `snap_customer` (check strategy, hard deletes invalidate); as-of joins on event time.
+- xxhash64 surrogate keys, independent of the session time zone; seeds for German public holidays and Fahrgastrechte delay bands; time macros for the Europe/Berlin service day and minute.
+- Late-arriving stations re-pointed from `-1` on the next run; `fct_station_day` rebuilt by service day (delete+insert); `make dbt-backfill FROM= TO=`, proven idempotent on Databricks.
+- Enforced contracts on all gold models; 3 dbt unit tests; reconciliation test (silver = gold = daily snapshot); SCD2 overlap test.
+- Unity Catalog metric views `mv_punctuality` and `mv_claims` (YAML 1.1) as the single KPI definition.
+- Elementary package 0.26.1 and edr CLI 0.26.2: test history, volume and average-delay anomaly tests, `make dbt-report`.
+- `make dbt-gold`, `dbt-build`, `dbt-backfill`, `dbt-elementary`, `dbt-report`; ADR-0010; data model updated.
+### Fixed
+- Incremental models re-read the whole one-batch history (81.8M rows) on every run: the window was anchored on the newest `_ingested_ts` per source. It is now anchored on each model's own last run (`_loaded_utc`, macro `since_last_run`).

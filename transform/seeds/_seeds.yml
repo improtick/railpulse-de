@@ -1,0 +1,44 @@
+version: 2
+
+# Reference data in git: a change is a reviewed pull request, not a manual table edit.
+seeds:
+  - name: german_public_holidays
+    description: >
+      Nationwide public holidays in Germany (gesetzliche Feiertage in allen Bundesländern),
+      2024-2027. Regional holidays (e.g. Fronleichnam) are not included.
+    config:
+      column_types:
+        holiday_date: date
+        holiday_name_de: string
+    columns:
+      - name: holiday_date
+        description: The holiday.
+        data_tests: [unique, not_null]
+      - name: holiday_name_de
+        description: German name (Neujahr, Karfreitag, ...).
+        data_tests: [not_null]
+
+  - name: delay_bands
+    description: >
+      Delay bands from the Fahrgastrechte rules (EU 2021/782, Art. 19): under 6 minutes
+      counts as on time (DB definition), 25 % of the ticket price from 60 minutes,
+      50 % from 120 minutes. Bounds are [min, max) in minutes; empty means open.
+    config:
+      column_types:
+        delay_band_sk: int
+        band: string
+        min_delay_min: int
+        max_delay_min: int
+        compensation_pct: decimal(5,2)
+    columns:
+      - name: delay_band_sk
+        description: Surrogate key; -1 unknown, -2 not applicable (cancelled).
+        data_tests: [unique, not_null]
+      - name: band
+        description: Label shown in reports.
+      - name: min_delay_min
+        description: Lower bound in minutes, inclusive; empty = no lower bound.
+      - name: max_delay_min
+        description: Upper bound in minutes, exclusive; empty = no upper bound.
+      - name: compensation_pct
+        description: Share of the ticket price the passenger can claim.

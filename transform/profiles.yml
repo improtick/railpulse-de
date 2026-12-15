@@ -19,3 +19,24 @@ railpulse:
       catalog: rpde_prod
       schema: silver
       threads: 4
+
+# The Elementary CLI (edr) reads the test history from the "elementary" schema.
+elementary:
+  target: "{{ env_var('RPDE_ENV', 'dev') }}"
+  outputs:
+    dev:
+      type: databricks
+      host: "{{ env_var('DATABRICKS_HOST') | replace('https://', '') }}"
+      http_path: "{{ env_var('DATABRICKS_WAREHOUSE_HTTP_PATH') }}"
+      auth_type: oauth
+      catalog: rpde_dev
+      schema: elementary
+      threads: 4
+    prod:
+      type: databricks
+      host: "{{ env_var('DATABRICKS_HOST') | replace('https://', '') }}"
+      http_path: "{{ env_var('DATABRICKS_WAREHOUSE_HTTP_PATH') }}"
+      auth_type: oauth
+      catalog: rpde_prod
+      schema: elementary
+      threads: 4
