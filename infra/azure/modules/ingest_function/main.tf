@@ -92,6 +92,16 @@ resource "azurerm_function_app_flex_consumption" "this" {
     EVENTHUB_FQDN                    = var.eventhub_fqdn
   }
 
+  # The provider always adds key-based AzureWebJobsStorage and DEPLOYMENT_STORAGE_CONNECTION_STRING
+  # (azurerm issue #29993). Our storage has keys disabled, so the host must use the identity
+  # settings above: `make function-settings` removes the two, and Terraform must not re-add them.
+  lifecycle {
+    ignore_changes = [
+      app_settings["AzureWebJobsStorage"],
+      app_settings["DEPLOYMENT_STORAGE_CONNECTION_STRING"],
+    ]
+  }
+
   tags       = var.tags
   depends_on = [azurerm_role_assignment.func]
 }

@@ -19,3 +19,7 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 - 2026-12-15 seg-03: DB Open Data portal no longer lists Haltestellendaten → official 2020 CSV from a GitHub mirror.
 - 2026-12-15 seg-03: `source .env` failed on a `<placeholder>` → `.env.example` uses empty values.
 - 2026-12-15 seg-03: OpenBoards truncates at 50 entries per transport type in a 3 h window → ingestion will use 30 min windows.
+| 2026-12-15 | `func: command not found` | Homebrew tap not trusted, versioned formula not linked | `brew trust azure/functions`, `brew link --overwrite azure/functions/azure-functions-core-tools@4` |
+| 2026-12-15 | `func publish`: "Can't determine project language" | Publishing from a generated build folder | Add `--python` to the publish command |
+| 2026-12-15 | App unhealthy; 403 MAC signature on `azure-webjobs-secrets` | azurerm adds key-based `AzureWebJobsStorage` and `DEPLOYMENT_STORAGE_CONNECTION_STRING` (issue #29993); storage keys disabled | `make function-settings` + `lifecycle.ignore_changes` in the module |
+| 2026-12-15 | `function-run` HTTP 000, make Error 6 | DNS miss right after deploy | Re-run after a minute; target prints the host and uses `curl -sS` |

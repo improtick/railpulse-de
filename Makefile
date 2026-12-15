@@ -5,7 +5,8 @@ export
 
 .DEFAULT_GOAL := help
 .PHONY: help setup format lint typecheck test check \
-        infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync secrets-push env-sync to secrets-push env-sync profile-fetch profile-report
+        infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync secrets-push env-sync to secrets-push env-sync \
+		profile-fetch profile-report function-build function-deploy function-run function-settings
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -75,6 +76,10 @@ infra-apply: infra-apply-azure infra-apply-dbx  ## Build everything
 
 KV_NAME := rpde-$(RPDE_ENV)-kv-$(RPDE_SUFFIX)
 
+RG_NAME := rpde-$(RPDE_ENV)-rg
+FUNC_APP := rpde-$(RPDE_ENV)-ingest-$(RPDE_SUFFIX)
+FUNC_BUILD := build/function
+
 secrets-push:  ## Copy the DB API credentials from .env into Key Vault (silent: no secret echoed)
 	@az keyvault secret set --vault-name $(KV_NAME) --name db-client-id --value "$(DB_CLIENT_ID)" -o none
 	@az keyvault secret set --vault-name $(KV_NAME) --name db-api-key --value "$(DB_API_KEY)" -o none
@@ -84,6 +89,31 @@ env-sync:  ## Write Databricks host + warehouse path from Terraform outputs into
 	@sed -i '' "s|^DATABRICKS_HOST=.*|DATABRICKS_HOST=$$($(TF_AZ) output -raw databricks_workspace_url)|" .env
 	@sed -i '' "s|^DATABRICKS_WAREHOUSE_HTTP_PATH=.*|DATABRICKS_WAREHOUSE_HTTP_PATH=$$($(TF_DBX) output -raw warehouse_http_path)|" .env
 	@grep '^DATABRICKS_' .env
+
+function-build:  ## Assemble the Function package in build/function (app + railpulse + pinned deps)
+	rm -rf $(FUNC_BUILD)
+	mkdir -p $(FUNC_BUILD)
+	cp function_app/function_app.py function_app/host.json function_app/.funcignore $(FUNC_BUILD)/
+	cp -R src/railpulse $(FUNC_BUILD)/railpulse
+	uv export --no-dev --no-emit-project --no-hashes --format requirements.txt -o $(FUNC_BUILD)/requirements.txt
+
+function-deploy: function-build  ## Publish the ingestion Function to Azure (remote build)
+	cd $(FUNC_BUILD) && func azure functionapp publish $(FUNC_APP) --python
+
+function-run:  ## Run one timer function now, e.g. make function-run FN=land_dwd
+	@host=$$(az resource show -g $(RG_NAME) -n $(FUNC_APP) --resource-type Microsoft.Web/sites \
+	  --query properties.defaultHostName -o tsv); \
+	test -n "$$host" || { echo "No host name found for $(FUNC_APP)"; exit 1; }; \
+	echo "Host: $$host"; \
+	key=$$(az functionapp keys list -g $(RG_NAME) -n $(FUNC_APP) --query masterKey -o tsv); \
+	curl -sS -o /dev/null -w "$(FN): HTTP %{http_code} (202 = started)\n" -X POST \
+	  -H "x-functions-key: $$key" -H "Content-Type: application/json" -d '{}' \
+	  "https://$$host/admin/functions/$(FN)"
+
+function-settings:  ## Remove the key-based storage settings the azurerm provider adds (issue #29993)
+	az functionapp config appsettings delete -g $(RG_NAME) -n $(FUNC_APP) \
+	  --setting-names AzureWebJobsStorage DEPLOYMENT_STORAGE_CONNECTION_STRING -o none
+	@echo "Key-based storage settings removed from $(FUNC_APP); the host now uses its managed identity"
 
 infra-destroy:  ## Tear everything down (Unity Catalog first, then Azure)
 	$(TF_DBX) destroy

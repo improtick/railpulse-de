@@ -1,8 +1,13 @@
 import io
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from railpulse.sources.dwd import parse_product_zip, parse_station_list, zip_url
+from railpulse.sources.dwd import (
+    nearest_active,
+    parse_product_zip,
+    parse_station_list,
+    zip_url,
+)
 
 PRODUCT = (
     "STATIONS_ID;MESS_DATUM;QN_9;TT_TU;RF_TU;eor\n"
@@ -14,6 +19,7 @@ STATION_LIST = (
     "----------- --------- --------- ------------- --------- --------- ------------ ----------\n"
     "01420 19490101 20261214     100     50.0259    8.5213 Frankfurt/Main      Hessen    Frei\n"
     "01262 19920517 20261214     446     48.3477   11.8134 München-Flughafen   Bayern    Frei\n"
+    "03379 19540101 20101231     515     48.1632   11.5429 München-Stadt       Bayern    Frei\n"
 )
 
 
@@ -45,3 +51,11 @@ def test_station_list_keeps_umlauts_and_names_with_spaces() -> None:
     assert stations[1].name == "München-Flughafen"
     assert stations[1].state == "Bayern"
     assert stations[1].height_m == 446
+
+
+def test_nearest_active_skips_closed_stations() -> None:
+    stations = parse_station_list(STATION_LIST.encode("latin-1"))
+    # München Hbf: München-Stadt is closer but closed since 2010, so the airport wins
+    best = nearest_active(stations, 48.140232, 11.558335, active_since=date(2026, 12, 1))
+    assert best.station_id == "01262"
+    assert stations[2].active_until == date(2010, 12, 31)
