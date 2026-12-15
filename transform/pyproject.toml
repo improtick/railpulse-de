@@ -7,6 +7,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "dbt-core==1.12.7",  # newest that dbt-databricks 1.13.1 allows
     "dbt-databricks==1.13.1",
+    "elementary-data==0.26.2",  # edr CLI: data quality report and Slack alerts
 ]
 
 [tool.uv]

@@ -1,0 +1,611 @@
+version: 2
+
+# Gold: Kimball star schema (docs/data-model.md, ADR-0008, ADR-0010). Every model has an
+# enforced contract: a changed column name or type fails the run instead of breaking BI.
+# Facts never hold null foreign keys: -1 = unknown member, -2 = not applicable.
+
+models:
+  # ---------------------------------------------------------------- dimensions
+  - name: dim_date
+    description: Calendar 2024-2027 (one row per day) with German names and nationwide holidays.
+    config:
+      liquid_clustered_by: [date_key]
+    columns:
+      - name: date_key
+        description: Surrogate key yyyymmdd; -1 unknown, -2 not applicable.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: calendar_date
+        description: The day; null for -1 and -2.
+        data_type: date
+      - name: year
+        description: Calendar year.
+        data_type: int
+      - name: quarter
+        description: Quarter 1-4.
+        data_type: int
+      - name: month
+        description: Month 1-12.
+        data_type: int
+      - name: month_name_de
+        description: Januar ... Dezember.
+        data_type: string
+      - name: iso_week
+        description: ISO 8601 week number (Kalenderwoche).
+        data_type: int
+      - name: weekday_no
+        description: 1 = Monday ... 7 = Sunday (ISO).
+        data_type: int
+      - name: weekday_de
+        description: Montag ... Sonntag.
+        data_type: string
+      - name: is_weekend
+        description: Saturday or Sunday.
+        data_type: boolean
+      - name: is_holiday_de
+        description: Nationwide public holiday (seed german_public_holidays).
+        data_type: boolean
+      - name: holiday_name_de
+        description: Name of the holiday, null on other days.
+        data_type: string
+
+  - name: dim_time_of_day
+    description: One row per minute of the day on the Europe/Berlin clock, with day parts.
+    columns:
+      - name: time_key
+        description: Minute of the day 0-1439; -1 unknown, -2 not applicable.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: hour
+        description: Hour 0-23.
+        data_type: int
+      - name: minute
+        description: Minute 0-59.
+        data_type: int
+      - name: time_label
+        description: HH:MM.
+        data_type: string
+      - name: day_part
+        description: Nacht (0-5), Morgen (5-6), HVZ (6-9, 16-19), Tag (9-16), Abend (19-24).
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Nacht, Morgen, HVZ, Tag, Abend, Unbekannt, Nicht zutreffend]
+      - name: is_peak
+        description: Hauptverkehrszeit (rush hour).
+        data_type: boolean
+
+  - name: dim_station
+    description: >
+      Railway stations, SCD Type 2: one row per version, valid_from inclusive, valid_to
+      exclusive; the first version is valid from 1900 so older facts find their station.
+    config:
+      liquid_clustered_by: [eva]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [eva, valid_from]
+          config:
+            where: "station_sk > 0"  # -1 and -2 have no eva
+    columns:
+      - name: station_sk
+        description: Surrogate key = hash(eva, valid_from); -1 unknown, -2 not applicable.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: eva
+        description: EVA number, the business key every source uses.
+        data_type: string
+      - name: ds100
+        description: DB operating code (Betriebsstellenkürzel, e.g. FF).
+        data_type: string
+      - name: name
+        description: Station name in this version.
+        data_type: string
+      - name: traffic
+        description: FV (long distance), RV (regional), nur DPN (other operators only).
+        data_type: string
+      - name: lat
+        description: Latitude (WGS84).
+        data_type: double
+      - name: lon
+        description: Longitude (WGS84).
+        data_type: double
+      - name: temperature_station_id
+        description: Nearest DWD station with air temperature data.
+        data_type: string
+      - name: precipitation_station_id
+        description: Nearest DWD station with precipitation data.
+        data_type: string
+      - name: valid_from
+        description: Version valid from (inclusive, UTC).
+        data_type: timestamp
+        constraints: [{type: not_null}]
+      - name: valid_to
+        description: Version valid to (exclusive, UTC); 9999-12-31 for the current version.
+        data_type: timestamp
+        constraints: [{type: not_null}]
+      - name: is_current
+        description: The version valid now.
+        data_type: boolean
+
+  - name: dim_train_line
+    description: Train category + line with the product class KPIs are reported by (Type 1).
+    columns:
+      - name: train_line_sk
+        description: Surrogate key = hash(category, line); -1 unknown.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: category
+        description: ICE, IC, RE, RB, S, ...
+        data_type: string
+      - name: line
+        description: Line name as the source writes it (live "RE 1", history "RE1").
+        data_type: string
+      - name: product_class
+        description: Fernverkehr, Regionalverkehr, S-Bahn, Bus or Sonstige.
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Fernverkehr, Regionalverkehr, S-Bahn, Bus, Sonstige, Unbekannt]
+
+  - name: dim_delay_band
+    description: Delay bands and the Fahrgastrechte compensation share (from a reviewed seed).
+    columns:
+      - name: delay_band_sk
+        description: 1-4 by delay; -1 unknown, -2 not applicable (cancelled).
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: band
+        description: Label shown in reports.
+        data_type: string
+      - name: min_delay_min
+        description: Lower bound in minutes, inclusive; null = open.
+        data_type: int
+      - name: max_delay_min
+        description: Upper bound in minutes, exclusive; null = open.
+        data_type: int
+      - name: compensation_pct
+        description: Share of the ticket price the passenger can claim (0, 25, 50).
+        data_type: decimal(5,2)
+
+  - name: dim_customer
+    description: >
+      Pseudonymised customers, SCD Type 2 from snap_customer. No source id, no e-mail:
+      only what the claim analyses need (data minimisation, GDPR Art. 5).
+    columns:
+      - name: customer_sk
+        description: Surrogate key = hash(customer_hash, valid_from); -1 unknown.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: customer_hash
+        description: Salted SHA-256 of the customer id (salt in the secret scope).
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: iban_hash
+        description: Salted SHA-256 of the payout IBAN; a change opens a new version.
+        data_type: string
+      - name: postcode_area
+        description: First two digits of the postcode (Leitregion).
+        data_type: string
+      - name: valid_from
+        description: Version valid from (inclusive, UTC); 1900-01-01 for the first version.
+        data_type: timestamp
+        constraints: [{type: not_null}]
+      - name: valid_to
+        description: Version valid to (exclusive, UTC); 9999-12-31 while current.
+        data_type: timestamp
+        constraints: [{type: not_null}]
+      - name: is_current
+        description: The version valid now.
+        data_type: boolean
+
+  - name: dim_weather_station
+    description: DWD weather stations (Type 1).
+    columns:
+      - name: weather_station_sk
+        description: Surrogate key = hash(weather_station_id); -1 unknown.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: weather_station_id
+        description: DWD station id (5 digits, leading zeros).
+        data_type: string
+      - name: name
+        description: Station name.
+        data_type: string
+      - name: state
+        description: Bundesland.
+        data_type: string
+      - name: lat
+        description: Latitude.
+        data_type: double
+      - name: lon
+        description: Longitude.
+        data_type: double
+      - name: height_m
+        description: Height above sea level in metres.
+        data_type: int
+
+  # ---------------------------------------------------------------- facts
+  - name: fct_stop_event
+    description: >
+      Transaction fact, grain: journey x station x arrival/departure (latest state).
+      Measures: delay_min (additive as a sum, average via the metric view), is_on_time /
+      is_cancelled / is_severe (additive 0/1 counts).
+    data_tests:
+      # live events per day drop (a poller or the stream stopped): warn, then look
+      - elementary.volume_anomalies:
+          arguments:
+            timestamp_column: planned_utc
+            where_expression: "source = 'live'"
+            time_bucket: {period: day, count: 1}
+            training_period: {period: day, count: 14}
+            anomaly_direction: drop
+          config:
+            severity: warn
+    columns:
+      - name: stop_event_sk
+        description: Surrogate key = hash(journey_id, eva, kind).
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: date_key
+        description: Service day (planned time, Europe/Berlin), role "service date".
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: planned_time_key
+        description: Planned minute of day (Europe/Berlin), role "planned time".
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_time_of_day'), field: time_key}
+      - name: actual_time_key
+        description: Actual minute of day, role "actual time"; -2 cancelled, -1 no actual time.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_time_of_day'), field: time_key}
+      - name: station_sk
+        description: Station version valid at the planned time; -1 if the EVA is unknown.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_station'), field: station_sk}
+      - name: train_line_sk
+        description: Train line of the journey.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_train_line'), field: train_line_sk}
+      - name: delay_band_sk
+        description: Delay band; -2 cancelled, -1 no delay known.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_delay_band'), field: delay_band_sk}
+      - name: journey_id
+        description: Degenerate dimension, the train run.
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: eva
+        description: Station business key, kept for re-pointing late-arriving stations.
+        data_type: string
+      - name: kind
+        description: arrival or departure (degenerate dimension).
+        data_type: string
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
+              arguments: {values: [arrival, departure]}
+      - name: time_type
+        description: SCHEDULE, PREVIEW or REAL at the last observation.
+        data_type: string
+      - name: planned_utc
+        description: Planned time (UTC).
+        data_type: timestamp
+        constraints: [{type: not_null}]
+      - name: actual_utc
+        description: Actual or forecast time (UTC); null if cancelled.
+        data_type: timestamp
+      - name: planned_hour_utc
+        description: UTC hour of the planned time, the join key to fct_weather_hourly.hour_utc.
+        data_type: timestamp
+      - name: delay_min
+        description: Minutes late (negative = early); null if cancelled. Additive as a sum.
+        data_type: double
+        data_tests:
+          # the daily average delay of live arrivals jumps: a source or logic problem
+          - elementary.column_anomalies:
+              arguments:
+                column_anomalies: [average]
+                timestamp_column: planned_utc
+                where_expression: "source = 'live' and is_final"
+                time_bucket: {period: day, count: 1}
+                training_period: {period: day, count: 14}
+              config:
+                severity: warn
+      - name: is_final
+        description: REAL or cancelled; KPIs count final events only (forecasts still change).
+        data_type: boolean
+      - name: is_on_time
+        description: 1 if final, not cancelled and under 6 minutes late (DB definition).
+        data_type: int
+      - name: is_cancelled
+        description: 1 if the stop was cancelled.
+        data_type: int
+      - name: is_severe
+        description: 1 if final, not cancelled and 60 minutes or more late.
+        data_type: int
+      - name: is_additional
+        description: Extra stop not in the timetable.
+        data_type: boolean
+      - name: source
+        description: live (OpenBoards) or history (piebro).
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments: {values: [live, history]}
+      - name: _ingested_ts
+        description: Bronze load time of the version (lineage back to the raw file).
+        data_type: timestamp
+      - name: _loaded_utc
+        description: When gold last wrote this row; the next run and fct_station_day read only rows newer than their last run.
+        data_type: timestamp
+
+  - name: fct_station_day
+    description: >
+      Periodic snapshot, grain: station x service day x kind. Counts and sums are additive;
+      delay_min_max and punctuality_rate are not (recompute rates from the counts).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [date_key, station_sk, kind]
+    columns:
+      - name: date_key
+        description: Service day.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: station_sk
+        description: Station version.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_station'), field: station_sk}
+      - name: kind
+        description: arrival or departure.
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: planned_events
+        description: All planned stop events (additive).
+        data_type: bigint
+      - name: cancelled_events
+        description: Cancelled (additive).
+        data_type: bigint
+      - name: final_events
+        description: Final and not cancelled, the punctuality denominator (additive).
+        data_type: bigint
+      - name: on_time_events
+        description: Final and under 6 minutes late (additive).
+        data_type: bigint
+      - name: severe_events
+        description: Final and 60 minutes or more late (additive).
+        data_type: bigint
+      - name: delay_min_sum
+        description: Sum of delay over final events (additive).
+        data_type: double
+      - name: delay_min_max
+        description: Largest delay (non-additive).
+        data_type: double
+      - name: punctuality_rate
+        description: on_time_events / final_events (non-additive, convenience only).
+        data_type: double
+      - name: _loaded_utc
+        description: When this day was last rebuilt.
+        data_type: timestamp
+
+  - name: fct_claim
+    description: >
+      Accumulating snapshot, grain: one row per claim with its milestones (submitted,
+      decided, paid). Price and EUR amounts are additive; delays and lags are not.
+    config:
+      liquid_clustered_by: [submitted_date_key]
+    columns:
+      - name: claim_id
+        description: The claim (degenerate key).
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: submitted_date_key
+        description: Role "submitted date" (Europe/Berlin).
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: decided_date_key
+        description: Role "decided date"; -2 while open.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: paid_date_key
+        description: Role "paid date"; -2 until paid.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: customer_sk
+        description: Customer version valid when the claim was submitted.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_sk}
+      - name: from_station_sk
+        description: Role "from station" of the ticket.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_station'), field: station_sk}
+      - name: to_station_sk
+        description: Role "to station", where the delay counts.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_station'), field: station_sk}
+      - name: train_line_sk
+        description: Train line of the ticket's journey.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_train_line'), field: train_line_sk}
+      - name: delay_band_sk
+        description: Band of the measured arrival delay; -2 arrival cancelled, -1 not measured.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_delay_band'), field: delay_band_sk}
+      - name: ticket_id
+        description: The ticket (degenerate).
+        data_type: bigint
+      - name: journey_id
+        description: The train run on the ticket (degenerate).
+        data_type: string
+      - name: status
+        description: submitted, approved, rejected or paid (last status before a withdrawal).
+        data_type: string
+      - name: is_withdrawn
+        description: The passenger withdrew the claim (CDC delete).
+        data_type: boolean
+      - name: reject_reason
+        description: Why a claim was rejected.
+        data_type: string
+      - name: submitted_utc
+        description: Milestone 1.
+        data_type: timestamp
+      - name: decided_utc
+        description: Milestone 2, approved or rejected.
+        data_type: timestamp
+      - name: paid_utc
+        description: Milestone 3.
+        data_type: timestamp
+      - name: withdrawn_utc
+        description: When the claim was withdrawn.
+        data_type: timestamp
+      - name: ticket_price_eur
+        description: Ticket price (additive).
+        data_type: decimal(8,2)
+      - name: reported_delay_min
+        description: Delay the passenger reported (non-additive).
+        data_type: int
+      - name: actual_delay_min
+        description: Measured arrival delay at the destination (non-additive).
+        data_type: double
+      - name: expected_compensation_eur
+        description: Price x 25 % (60+ min) or 50 % (120+ min) of the measured delay (additive).
+        data_type: decimal(10,2)
+      - name: compensation_eur
+        description: Compensation decided by customer service (additive).
+        data_type: decimal(8,2)
+      - name: days_to_decision
+        description: Service days from submitted to decided (non-additive lag).
+        data_type: int
+      - name: days_to_payment
+        description: Service days from decided to paid (non-additive lag).
+        data_type: int
+
+  - name: fct_claim_backlog_day
+    description: >
+      Periodic snapshot, grain: service day x claim status, at the end of the day.
+      claims_in_status and open_exposure_eur are semi-additive (sum across statuses, never
+      across days: take the last day); entered_claims is additive.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [date_key, status]
+    columns:
+      - name: date_key
+        description: Service day.
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: status
+        description: submitted, approved, rejected, paid or withdrawn.
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: claims_in_status
+        description: Claims in this status at the end of the day (semi-additive).
+        data_type: bigint
+      - name: is_open_status
+        description: submitted or approved (still costs money).
+        data_type: boolean
+      - name: open_exposure_eur
+        description: Expected compensation of open claims (semi-additive).
+        data_type: decimal(12,2)
+      - name: entered_claims
+        description: Claims that entered this status during the day (additive).
+        data_type: bigint
+
+  - name: fct_weather_hourly
+    description: >
+      Transaction fact, grain: DWD station x UTC hour. temperature_c is non-additive,
+      precipitation_mm is additive over time.
+    config:
+      liquid_clustered_by: [date_key, weather_station_sk]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [weather_station_sk, hour_utc]
+    columns:
+      - name: weather_station_sk
+        description: DWD station.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_weather_station'), field: weather_station_sk}
+      - name: date_key
+        description: Service day of the hour (Europe/Berlin).
+        data_type: int
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: hour_utc
+        description: The hour (UTC), joins fct_stop_event.planned_hour_utc.
+        data_type: timestamp
+        constraints: [{type: not_null}]
+      - name: temperature_c
+        description: Air temperature in °C (non-additive).
+        data_type: double
+      - name: precipitation_mm
+        description: Precipitation in mm in the hour (additive over time).
+        data_type: double

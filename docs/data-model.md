@@ -22,8 +22,8 @@ Rules that make the datasets join and correlate cleanly:
 - **One station key:** every fact uses `station_sk` from `dim_station`; the EVA number is the
   business key in every source (OpenBoards `evaNumber`, history `eva`, tickets `from_eva`/`to_eva`).
 - **One time grain for joins:** `time_key` (minute of day) is Europe/Berlin local time, as
-  the KPIs need; facts also carry `hour_utc`, because DWD reports in UTC, so weather joins
-  stop events without DST guessing.
+  the KPIs need; stop events also carry `planned_hour_utc`, because DWD reports in UTC, so
+  weather joins stop events on `fct_weather_hourly.hour_utc` without DST guessing.
 
 ## Conceptual model
 
@@ -187,30 +187,38 @@ erDiagram
     dim_weather_station ||--o{ fct_weather_hourly : "weather station"
 
     fct_stop_event {
-        bigint stop_event_sk PK
+        bigint stop_event_sk PK "hash(journey_id, eva, kind)"
         int date_key FK "service day, Europe/Berlin"
         int planned_time_key FK "role: planned"
         int actual_time_key FK "role: actual, -2 if cancelled"
-        bigint station_sk FK
+        bigint station_sk FK "version valid at planned time"
         bigint train_line_sk FK
         int delay_band_sk FK
         string journey_id "degenerate"
+        string eva "business key, re-points late stations"
         string kind "degenerate: arrival or departure"
-        int hour_utc "join key to weather"
+        string time_type "SCHEDULE, PREVIEW, REAL"
+        timestamp planned_utc
+        timestamp actual_utc
+        timestamp planned_hour_utc "join key to weather"
         double delay_min "additive (sum), average via metric view"
-        int is_on_time "additive, delay under 6 min"
+        boolean is_final "REAL or cancelled"
+        int is_on_time "additive, final and under 6 min"
         int is_cancelled "additive"
-        int is_severe "additive, delay 60 min or more"
+        int is_severe "additive, final and 60 min or more"
         string source "live or history"
+        timestamp _ingested_ts "bronze load time, lineage"
+        timestamp _loaded_utc "written by the last run, incremental anchor"
     }
     fct_station_day {
         int date_key PK, FK
         bigint station_sk PK, FK
         string kind PK
-        int planned_events "additive"
-        int cancelled_events "additive"
-        int on_time_events "additive"
-        int severe_events "additive"
+        bigint planned_events "additive"
+        bigint cancelled_events "additive"
+        bigint final_events "additive, punctuality denominator"
+        bigint on_time_events "additive"
+        bigint severe_events "additive"
         double delay_min_sum "additive"
         double delay_min_max "non-additive"
         double punctuality_rate "non-additive, derived"
@@ -220,15 +228,16 @@ erDiagram
         int submitted_date_key FK
         int decided_date_key FK "-2 until decided"
         int paid_date_key FK "-2 until paid"
-        bigint customer_sk FK
+        bigint customer_sk FK "version valid at submission"
         bigint from_station_sk FK
         bigint to_station_sk FK
         bigint train_line_sk FK
-        int delay_band_sk FK
+        int delay_band_sk FK "measured delay"
         string status
+        boolean is_withdrawn "CDC delete"
         decimal ticket_price_eur "additive"
         int reported_delay_min "non-additive"
-        double actual_delay_min "non-additive, from fct_stop_event"
+        double actual_delay_min "non-additive, measured at destination"
         decimal expected_compensation_eur "additive, 25 or 50 percent rule"
         decimal compensation_eur "additive"
         int days_to_decision "non-additive lag"
@@ -237,61 +246,73 @@ erDiagram
     fct_claim_backlog_day {
         int date_key PK, FK
         string status PK
-        int open_claims "semi-additive: not across days"
+        bigint claims_in_status "semi-additive: not across days"
+        boolean is_open_status "submitted or approved"
         decimal open_exposure_eur "semi-additive: not across days"
-        int new_claims "additive"
+        bigint entered_claims "additive"
     }
     fct_weather_hourly {
         bigint weather_station_sk PK, FK
-        int date_key PK, FK
-        int hour_utc PK
+        timestamp hour_utc PK "DWD grain"
+        int date_key FK "service day of the hour"
         double temperature_c "non-additive"
         double precipitation_mm "additive over time"
     }
     dim_station {
-        bigint station_sk PK
+        bigint station_sk PK "hash(eva, valid_from)"
         string eva "business key"
         string ds100
         string name
         string traffic
-        string weather_station_id "nearest active DWD station"
-        timestamp valid_from
-        timestamp valid_to
+        double lat
+        double lon
+        string temperature_station_id "nearest DWD station"
+        string precipitation_station_id "nearest DWD station"
+        timestamp valid_from "first version: 1900-01-01"
+        timestamp valid_to "exclusive, 9999-12-31 if current"
         boolean is_current
     }
     dim_customer {
-        bigint customer_sk PK
+        bigint customer_sk PK "hash(customer_hash, valid_from)"
         string customer_hash "business key, pseudonymised"
-        string postcode_area
         string iban_hash "a change opens a new version"
-        timestamp valid_from
+        string postcode_area
+        timestamp valid_from "first version: 1900-01-01"
         timestamp valid_to
         boolean is_current
     }
     dim_train_line {
-        bigint train_line_sk PK
+        bigint train_line_sk PK "hash(category, line)"
         string category
         string line
-        string product_class "long distance, regional, S-Bahn"
+        string product_class "Fernverkehr, Regionalverkehr, S-Bahn, Bus, Sonstige"
     }
     dim_delay_band {
         int delay_band_sk PK
         string band "on time, 6-59, 60-119, 120+"
-        int min_delay
-        int max_delay
+        int min_delay_min
+        int max_delay_min
         decimal compensation_pct "0, 0, 25, 50"
     }
     dim_date {
         int date_key PK "yyyymmdd"
-        date date
-        int iso_week
-        string weekday_de "Montag ..."
-        boolean is_holiday_de
+        date calendar_date
+        int year
+        int quarter
+        int month
         string month_name_de
+        int iso_week
+        int weekday_no "1 = Monday"
+        string weekday_de "Montag ..."
+        boolean is_weekend
+        boolean is_holiday_de
+        string holiday_name_de
     }
     dim_time_of_day {
         int time_key PK "minute of day 0-1439, Europe/Berlin"
         int hour
+        int minute
+        string time_label "HH:MM"
         string day_part "Nacht, Morgen, HVZ, Tag, Abend"
         boolean is_peak "Hauptverkehrszeit"
     }
@@ -305,8 +326,10 @@ erDiagram
 ```
 
 Clustering: `fct_stop_event` by `(date_key, station_sk)`, `fct_station_day` by `date_key`,
-`fct_claim` by `submitted_date_key`, `fct_weather_hourly` by `(date_key, weather_station_sk)`.
-Small dimensions are broadcast in joins; Segment 11 measures the effect.
+`fct_claim` by `submitted_date_key`, `fct_weather_hourly` by `(date_key, weather_station_sk)`,
+`dim_station` by `eva`. Small dimensions are broadcast in joins; Segment 11 measures the
+effect. Surrogate keys are 64-bit hashes of the business key, so a rebuild or backfill
+gives the same keys (ADR-0010).
 
 ## Bus matrix
 
@@ -334,14 +357,16 @@ dimension table with the same keys, so the facts can be compared side by side.
 Additivity is labelled on every measure above: counts and sums are **additive**; open
 backlog and exposure are **semi-additive** (sum across status, never across days, use the
 last day); rates, maxima, averages and lags are **non-additive** and are computed in the
-metric view from additive parts (e.g. punctuality = `sum(on_time_events) / sum(planned_events - cancelled_events)`
-for `kind = 'arrival'`, as defined in [requirements.md](requirements.md)).
+metric view from additive parts (e.g. punctuality = `sum(on_time_events) / sum(final_events)`
+for `kind = 'arrival'`, as defined in [requirements.md](requirements.md)). The metric views
+`gold.mv_punctuality` and `gold.mv_claims` hold these definitions; BI and SQL use
+`MEASURE(...)` on them.
 
 ## Dimensions and history
 
 | Dimension | SCD type | Why |
 | --- | --- | --- |
-| `dim_station` | Type 2 (dbt snapshot on `station_version`) | Names, DS100 codes and traffic class change between CSV releases; old facts must keep the station as it was |
+| `dim_station` | Type 2, derived from every file version in `station_version` (gaps and islands) | Names, DS100 codes and traffic class change between CSV releases; old facts must keep the station as it was. Silver keeps every version, so the history is exact and rebuildable |
 | `dim_customer` | Type 2 (dbt snapshot on silver `customer`) | A changed payout account (IBAN hash) or postcode is audit-relevant for claims |
 | `dim_train_line` | Type 1 | A corrected category label should apply everywhere |
 | `dim_weather_station` | Type 1 | Coordinates and names are master data without business history |
@@ -359,13 +384,19 @@ and to-station.
   unpaid claim, `actual_time_key` of a cancelled stop). Facts never have null foreign keys,
   so inner joins never lose rows.
 - **Late-arriving dimensions:** a new station first appears in a stop event and gets `-1`;
-  when the station file contains it, the incremental model re-points those facts (tested in
-  Segment 10).
+  when the station file contains it, the next incremental run re-points those facts and
+  rebuilds their service days in `fct_station_day` (tested locally in Segment 10).
 - **Late-arriving and revised facts:** forecasts change until `REAL`; the silver MERGE on
-  `(journey_id, eva, kind)` keeps the latest observation, and gold rebuilds the affected
-  service days only.
-- **Backfill:** history months and any past service day can be re-run by `date_key`; the
-  models are idempotent (MERGE), so a re-run replaces and never duplicates.
+  `(journey_id, eva, kind)` keeps the latest observation, `fct_stop_event` merges it, and
+  `fct_station_day` rebuilds the affected service days only (delete+insert by `date_key`).
+  KPIs count final events only (`is_final`).
+- **Incremental windows:** each incremental model reads only rows newer than its own last
+  run (`max(_loaded_utc)`); silver re-reads 3 h of bronze to catch late Auto Loader commits.
+  Anchoring on the newest data value instead would re-read a one-batch load (the history)
+  forever.
+- **Backfill:** `make dbt-backfill FROM=2026-10-01 TO=2026-10-07` reloads those service days
+  from silver; the models are idempotent (MERGE, delete+insert by day), so a re-run replaces
+  and never duplicates.
 
 ## Table purposes
 
@@ -387,3 +418,8 @@ and to-station.
 | `gold.fct_claim_backlog_day` | Open claims and exposure at the end of each day |
 | `gold.fct_weather_hourly` | Hourly weather per DWD station for correlation |
 | `gold.dim_*` | Conformed dimensions described above |
+| `silver.int_station_history` | SCD2 ranges per station from the file versions |
+| `silver.int_customer_versions` | Customer versions from the snapshot, with the gold key |
+| `silver.int_claim_status_interval` | How long each claim stayed in each status |
+| `silver.snap_customer` | dbt snapshot: every version of a pseudonymised customer |
+| `gold.mv_punctuality`, `gold.mv_claims` | Metric views: the single definition of every KPI |

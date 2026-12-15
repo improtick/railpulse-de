@@ -10,7 +10,8 @@ export
         function-build function-deploy function-run function-settings \
         claims-up claims-down claims-psql claims-simulate claims-extract \
         bundle-deploy stream-bronze stream-replay test-spark bronze-files bronze-reset \
-        dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh
+        dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh \
+        dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -183,6 +184,24 @@ dbt-freshness:  ## Are the bronze sources fresh? Limits are in transform/models/
 dbt-full-refresh:  ## Rebuild one incremental model from bronze, e.g. make dbt-full-refresh MODEL=stop_event
 	@test -n "$(MODEL)" || { echo "Usage: make dbt-full-refresh MODEL=stop_event"; exit 1; }
 	$(DBT) build $(DBT_ARGS) --select $(MODEL) --full-refresh
+
+dbt-gold:  ## Gold: seeds, snapshot, star schema, metric views, with their tests
+	$(DBT) build $(DBT_ARGS) --select resource_type:seed resource_type:snapshot intermediate gold semantic
+
+dbt-build:  ## Everything in dependency order: staging, silver, gold, tests (the daily run)
+	$(DBT) build $(DBT_ARGS)
+
+dbt-backfill:  ## Reload past service days into gold, e.g. make dbt-backfill FROM=2026-10-01 TO=2026-10-07
+	@test -n "$(FROM)" || { echo "Usage: make dbt-backfill FROM=2026-10-01 [TO=2026-10-07]"; exit 1; }
+	$(DBT) build $(DBT_ARGS) --select fct_stop_event+ \
+	  --vars '{backfill_from: "$(FROM)", backfill_to: "$(or $(TO),$(FROM))"}'
+
+dbt-elementary:  ## Create Elementary's tables once (test results, run history)
+	$(DBT) run $(DBT_ARGS) --select elementary
+
+dbt-report:  ## Elementary data quality report (HTML in edr_target/, opens in the browser)
+	uv run --project transform edr report --project-dir transform --profiles-dir transform \
+	  --profile-target $(RPDE_ENV)
 
 test-spark:  ## Spark tests on a local Spark (needs Java; CI runs them too)
 	uv run --group spark pytest tests/spark

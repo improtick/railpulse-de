@@ -1,0 +1,9 @@
+version: 2
+
+# Unity Catalog metric views (YAML 1.1): every KPI is defined once, here. Query with
+# SELECT station, MEASURE(punctuality_rate) FROM gold.mv_punctuality GROUP BY ALL.
+models:
+  - name: mv_punctuality
+    description: Punctuality, average delay, severe delays and cancellations by any conformed dimension.
+  - name: mv_claims
+    description: Claim volume, decision speed, approval rate and open EUR exposure.

@@ -22,7 +22,7 @@ with live as (
         observed_utc,
         _ingested_ts
     from {{ ref('stg_openboards__events') }}
-    where {{ ingested_since(where_clause="source = 'live'") }}
+    where {{ since_last_run('_ingested_ts', var('lookback_hours')) }}
 ),
 
 history as (
@@ -38,7 +38,7 @@ history as (
         observed_utc,
         _ingested_ts
     from {{ ref('stg_history__stop_events') }}
-    where {{ ingested_since(where_clause="source = 'history'") }}
+    where {{ since_last_run('_ingested_ts', var('lookback_hours')) }}
 ),
 
 ranked as (
@@ -64,6 +64,7 @@ select
     destination_eva,
     source,
     observed_utc as last_seen_utc,
-    _ingested_ts
+    _ingested_ts,
+    current_timestamp() as _loaded_utc
 from ranked
 where version_rank = 1

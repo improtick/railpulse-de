@@ -16,7 +16,7 @@ with ranked as (
             order by _file_modified_ts desc, _ingested_ts desc
         ) as version_rank
     from {{ ref('stg_dwd__observations') }}
-    where {{ ingested_since() }}
+    where {{ since_last_run('_ingested_ts', var('lookback_hours')) }}
 )
 
 select
@@ -26,6 +26,7 @@ select
     value,
     quality_level,
     _file_modified_ts as published_utc,
-    _ingested_ts
+    _ingested_ts,
+    current_timestamp() as _loaded_utc
 from ranked
 where version_rank = 1

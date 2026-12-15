@@ -3,6 +3,7 @@
 dialect = databricks
 templater = jinja
 max_line_length = 100
+# Lowercase keywords, explicit aliases, trailing commas: the style the models already use.
 # RF03: struct fields (platform.name) look like table refs; CP02: bronze keeps the
 # camelCase source names (journeyId), staging renames them.
 exclude_rules = structure.column_order, references.consistent, capitalisation.identifiers
@@ -21,5 +22,5 @@ capitalisation_policy = lower
 extended_capitalisation_policy = lower
 
 [sqlfluff:rules:references.keywords]
-# "source" (live or history) is a column name from the data model
-ignore_words = source
+# column names from the data model: source (live or history), calendar and station names
+ignore_words = source, name, state, year, quarter, month, hour, minute

@@ -8,6 +8,25 @@
     )
 {%- endmacro %}
 
+{#- Minute of the day (0-1439) of a UTC timestamp on the Europe/Berlin wall clock:
+    the key of dim_time_of_day. -#}
+{% macro berlin_minute_of_day(ts) -%}
+    cast(
+        floor(pmod(unix_micros(from_utc_timestamp({{ ts }}, 'Europe/Berlin')), 86400000000) / 60000000)
+        as int
+    )
+{%- endmacro %}
+
+{#- The UTC hour a timestamp falls in (DWD's grain): the join key between stops and weather. -#}
+{% macro utc_hour(ts) -%}
+    timestamp_micros(unix_micros({{ ts }}) - pmod(unix_micros({{ ts }}), 3600000000))
+{%- endmacro %}
+
+{#- dim_date key yyyymmdd from a date, e.g. 2026-12-15 -> 20261215. -#}
+{% macro date_key(d) -%}
+    (year({{ d }}) * 10000 + month({{ d }}) * 100 + day({{ d }}))
+{%- endmacro %}
+
 {#- piebro history stores Berlin wall-clock time as epoch nanoseconds (no time zone):
     read the wall clock, then shift it to UTC with the right DST offset. -#}
 {% macro berlin_ns_to_utc(ns) -%}

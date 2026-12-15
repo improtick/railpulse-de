@@ -1,0 +1,103 @@
+# dbt unit tests for the gold logic that is easy to get wrong: SCD2 ranges, keys across
+# DST, flags and bands, and the compensation rule. Fixed inputs, expected outputs.
+unit_tests:
+  - name: station_history_collapses_unchanged_versions_and_closes_gaps
+    description: >
+      Frankfurt is unchanged in v1 and v2, renamed in v3: two ranges, the first backdated
+      to 1900. Köln is missing from v2: its range ends when v2 landed, then starts again.
+    model: int_station_history
+    given:
+      - input: ref('station_version')
+        rows:
+          - {eva: "8000105", version_sha: v1, ds100: FF, name: Frankfurt, traffic: FV, lat: 50.1, lon: 8.6, first_landed_utc: "2026-01-01 00:00:00"}
+          - {eva: "8000207", version_sha: v1, ds100: KK, name: Köln, traffic: FV, lat: 50.9, lon: 6.9, first_landed_utc: "2026-01-01 00:00:00"}
+          - {eva: "8000105", version_sha: v2, ds100: FF, name: Frankfurt, traffic: FV, lat: 50.1, lon: 8.6, first_landed_utc: "2026-02-01 00:00:00"}
+          - {eva: "8000105", version_sha: v3, ds100: FF, name: Frankfurt Hbf, traffic: FV, lat: 50.1, lon: 8.6, first_landed_utc: "2026-03-01 00:00:00"}
+          - {eva: "8000207", version_sha: v3, ds100: KK, name: Köln, traffic: FV, lat: 50.9, lon: 6.9, first_landed_utc: "2026-03-01 00:00:00"}
+    expect:
+      rows:
+        - {eva: "8000105", name: Frankfurt, valid_from: "1900-01-01 00:00:00", valid_to: "2026-03-01 00:00:00", is_current: false}
+        - {eva: "8000105", name: Frankfurt Hbf, valid_from: "2026-03-01 00:00:00", valid_to: "9999-12-31 00:00:00", is_current: true}
+        - {eva: "8000207", name: Köln, valid_from: "1900-01-01 00:00:00", valid_to: "2026-02-01 00:00:00", is_current: false}
+        - {eva: "8000207", name: Köln, valid_from: "2026-03-01 00:00:00", valid_to: "9999-12-31 00:00:00", is_current: true}
+
+  - name: stop_event_keys_flags_and_bands
+    description: >
+      Summer (CEST) and winter (CET) times map to the right Berlin minute and service day;
+      a 23:50 train 15 minutes late stays on its planned day; a cancelled stop gets -2 keys;
+      a forecast is not final and counts as neither on time nor severe.
+    model: fct_stop_event
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stop_event')
+        rows:
+          - {journey_id: j1, eva: "8000105", kind: arrival, planned_utc: "2026-07-01 08:30:00", actual_utc: "2026-07-01 08:35:30", time_type: REAL, is_cancelled: false, delay_min: 5.5, source: history, _ingested_ts: "2026-07-02 00:00:00"}
+          - {journey_id: j2, eva: "8000105", kind: arrival, planned_utc: "2026-12-15 22:50:00", actual_utc: "2026-12-15 23:05:00", time_type: REAL, is_cancelled: false, delay_min: 15.0, source: live, _ingested_ts: "2026-12-15 23:10:00"}
+          - {journey_id: j3, eva: "8000105", kind: departure, planned_utc: "2026-12-15 10:00:00", actual_utc: null, time_type: PREVIEW, is_cancelled: true, delay_min: null, source: live, _ingested_ts: "2026-12-15 10:05:00"}
+          - {journey_id: j4, eva: "9999999", kind: arrival, planned_utc: "2026-12-15 10:00:00", actual_utc: "2026-12-15 11:10:00", time_type: PREVIEW, is_cancelled: false, delay_min: 70.0, source: live, _ingested_ts: "2026-12-15 10:05:00"}
+      - input: ref('journey')
+        rows:
+          - {journey_id: j1, category: ICE, line: null}
+      - input: ref('dim_station')
+        rows:
+          - {station_sk: 11, eva: "8000105", valid_from: "1900-01-01 00:00:00", valid_to: "9999-12-31 00:00:00"}
+      - input: ref('dim_train_line')
+        rows:
+          - {train_line_sk: 21, category: ICE, line: null}
+          - {train_line_sk: -1, category: null, line: null}
+      - input: ref('dim_delay_band')
+        rows: &delay_bands
+          - {delay_band_sk: -2, min_delay_min: null, max_delay_min: null, compensation_pct: 0}
+          - {delay_band_sk: -1, min_delay_min: null, max_delay_min: null, compensation_pct: 0}
+          - {delay_band_sk: 1, min_delay_min: null, max_delay_min: 6, compensation_pct: 0}
+          - {delay_band_sk: 2, min_delay_min: 6, max_delay_min: 60, compensation_pct: 0}
+          - {delay_band_sk: 3, min_delay_min: 60, max_delay_min: 120, compensation_pct: 25}
+          - {delay_band_sk: 4, min_delay_min: 120, max_delay_min: null, compensation_pct: 50}
+    expect:
+      rows:
+        - {journey_id: j1, date_key: 20260701, planned_time_key: 630, actual_time_key: 635, station_sk: 11, train_line_sk: 21, delay_band_sk: 1, is_final: true, is_on_time: 1, is_cancelled: 0, is_severe: 0, planned_hour_utc: "2026-07-01 08:00:00"}
+        - {journey_id: j2, date_key: 20261215, planned_time_key: 1430, actual_time_key: 5, station_sk: 11, train_line_sk: -1, delay_band_sk: 2, is_final: true, is_on_time: 0, is_cancelled: 0, is_severe: 0, planned_hour_utc: "2026-12-15 22:00:00"}
+        - {journey_id: j3, date_key: 20261215, planned_time_key: 660, actual_time_key: -2, station_sk: 11, train_line_sk: -1, delay_band_sk: -2, is_final: true, is_on_time: 0, is_cancelled: 1, is_severe: 0, planned_hour_utc: "2026-12-15 10:00:00"}
+        - {journey_id: j4, date_key: 20261215, planned_time_key: 660, actual_time_key: 730, station_sk: -1, train_line_sk: -1, delay_band_sk: 3, is_final: false, is_on_time: 0, is_cancelled: 0, is_severe: 0, planned_hour_utc: "2026-12-15 10:00:00"}
+
+  - name: claim_compensation_follows_measured_delay
+    description: >
+      Expected compensation uses the measured arrival delay, not the reported one:
+      65 min -> 25 %, 130 min -> 50 %, cancelled arrival -> band -2 and 0 EUR.
+    model: fct_claim
+    given:
+      - input: ref('claim')
+        rows:
+          - {claim_id: 1, ticket_id: 1, status: submitted, submitted_utc: "2026-12-15 08:00:00", decided_utc: null, paid_utc: null, reported_delay_min: 90, is_withdrawn: false}
+          - {claim_id: 2, ticket_id: 2, status: paid, submitted_utc: "2026-12-14 08:00:00", decided_utc: "2026-12-16 08:00:00", paid_utc: "2026-12-17 08:00:00", reported_delay_min: 130, is_withdrawn: false}
+          - {claim_id: 3, ticket_id: 3, status: submitted, submitted_utc: "2026-12-15 08:00:00", decided_utc: null, paid_utc: null, reported_delay_min: 60, is_withdrawn: false}
+      - input: ref('ticket')
+        rows:
+          - {ticket_id: 1, customer_id: 7, journey_id: j1, from_eva: "8000207", to_eva: "8000105", price_eur: 40.00, planned_arrival_utc: "2026-12-15 07:00:00"}
+          - {ticket_id: 2, customer_id: 7, journey_id: j2, from_eva: "8000207", to_eva: "8000105", price_eur: 40.00, planned_arrival_utc: "2026-12-14 07:00:00"}
+          - {ticket_id: 3, customer_id: 7, journey_id: j3, from_eva: "8000207", to_eva: "8000105", price_eur: 40.00, planned_arrival_utc: "2026-12-15 07:00:00"}
+      - input: ref('claim_status_change')
+        rows: []
+      - input: ref('stop_event')
+        rows:
+          - {journey_id: j1, eva: "8000105", kind: arrival, delay_min: 65.0, is_cancelled: false}
+          - {journey_id: j2, eva: "8000105", kind: arrival, delay_min: 130.0, is_cancelled: false}
+          - {journey_id: j3, eva: "8000105", kind: arrival, delay_min: null, is_cancelled: true}
+      - input: ref('int_customer_versions')
+        rows:
+          - {customer_sk: 31, customer_id: 7, valid_from: "1900-01-01 00:00:00", valid_to: "9999-12-31 00:00:00"}
+      - input: ref('dim_station')
+        rows: []
+      - input: ref('journey')
+        rows: []
+      - input: ref('dim_train_line')
+        rows: []
+      - input: ref('dim_delay_band')
+        rows: *delay_bands
+    expect:
+      rows:
+        - {claim_id: 1, customer_sk: 31, delay_band_sk: 3, expected_compensation_eur: 10.00, decided_date_key: -2, days_to_decision: null, days_to_payment: null}
+        - {claim_id: 2, customer_sk: 31, delay_band_sk: 4, expected_compensation_eur: 20.00, decided_date_key: 20261216, days_to_decision: 2, days_to_payment: 1}
+        - {claim_id: 3, customer_sk: 31, delay_band_sk: -2, expected_compensation_eur: 0.00, decided_date_key: -2, days_to_decision: null, days_to_payment: null}
