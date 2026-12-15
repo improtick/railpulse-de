@@ -28,3 +28,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - ADR-0004 batch ingestion.
 ### Fixed
 - Function host used key-based storage settings added by the azurerm provider; removed with `make function-settings` and kept out with `ignore_changes`.
+
+## [0.5.0] - 2026-12-15
+### Added
+- Claims back office: Postgres 18.7 in Docker (own Dockerfile), `customer`/`ticket`/`claim` with trigger-filled `change_log`.
+- Claims simulator: claims from real delayed arrivals in raw; decide, pay, withdraw (delete), IBAN changes.
+- CDC extract: high-water mark from landed files, SHARE lock against out-of-order commits, read-only `cdc_reader` login, JSONL in `raw/landing/claims/changes/`.
+- Admin Storage Blob Data Contributor on the lake (Terraform) for laptop jobs.
+- ADR-0005 claims CDC.

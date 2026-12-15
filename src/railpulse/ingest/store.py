@@ -25,6 +25,14 @@ class RawStore(Protocol):
         """Land a large download chunk by chunk without holding it in memory."""
         ...
 
+    def list_paths(self, prefix: str) -> list[str]:
+        """Every file path that starts with ``prefix``."""
+        ...
+
+    def read(self, path: str) -> bytes:
+        """The bytes landed at ``path``."""
+        ...
+
 
 class BlobRawStore:
     """ADLS Gen2 container, reached with the Function's managed identity (no keys)."""
@@ -50,6 +58,14 @@ class BlobRawStore:
         """Block upload: blocks are committed together at the end, so no half files."""
         self._container.upload_blob(path, chunks, overwrite=True)
 
+    def list_paths(self, prefix: str) -> list[str]:
+        """Flat listing; on ADLS Gen2 folder entries come back too, so callers match file names."""
+        return list(self._container.list_blob_names(name_starts_with=prefix))
+
+    def read(self, path: str) -> bytes:
+        """Download the whole blob."""
+        return self._container.download_blob(path).readall()
+
 
 class MemoryStore:
     """In-memory raw zone for tests."""
@@ -69,3 +85,11 @@ class MemoryStore:
     def write_stream(self, path: str, chunks: Iterable[bytes]) -> None:
         """Join the chunks."""
         self.files[path] = b"".join(chunks)
+
+    def list_paths(self, prefix: str) -> list[str]:
+        """Paths written under ``prefix``."""
+        return sorted(p for p in self.files if p.startswith(prefix))
+
+    def read(self, path: str) -> bytes:
+        """The bytes written at ``path``."""
+        return self.files[path]

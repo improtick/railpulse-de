@@ -9,7 +9,7 @@ Profiling numbers live in [profiling/profile-report.md](profiling/profile-report
 | 2 | DB station data (Haltestellendaten) | DB InfraGO AG (DB Open Data) | CC BY 4.0 | CSV, `;` separated | Irregular file releases | Official 2020 release (D_Bahnhof_2020_alle.CSV), via a GitHub mirror because the portal search no longer lists it | Batch raw → SCD2 station dimension |
 | 3 | DWD hourly observations (air temperature, precipitation) | Deutscher Wetterdienst, Climate Data Center | DWD terms of use, `CDC/Terms_of_use.pdf` (attribution "Quelle: Deutscher Wetterdienst") | One zip per station, `;` separated text inside | Daily refresh of the `recent` folder (~500 days) | Anonymous HTTPS | Batch raw → weather fact |
 | 4 | History: `piebro/deutsche-bahn-data` (Hugging Face) | Hugging Face user `piebro` (community scrape of the old DB Timetables API) | CC BY 4.0 | Monthly parquet (`monthly_processed_data/data-YYYY-MM.parquet`) | Monthly | Anonymous HTTPS | Batch raw → historical backfill, Spark tuning |
-| 5 | Fahrgastrechte claims | RailPulse (simulated, Segment 05) | Own data | Postgres in Docker (on-prem stand-in) | Continuous inserts and updates | Local DB user (secret in `.env`) | CDC → raw → pseudonymised silver |
+| 5 | Fahrgastrechte claims | RailPulse (simulated from real delayed arrivals, Segment 05) | Own data | Postgres 18 in Docker (on-prem stand-in): `customer`, `ticket`, `claim` + trigger-filled `change_log` | Continuous inserts, updates and deletes | Owner login for the simulator, read-only `cdc_reader` login for the extract (passwords in `.env`) | CDC → raw JSONL → pseudonymised silver |
 
 ## Known quirks
 
@@ -33,6 +33,10 @@ Profiling numbers live in [profiling/profile-report.md](profiling/profile-report
 | DWD | Values are space-padded; files end with an `eor` column | Strip every value; ignore `eor` |
 | DWD | Station list is fixed-width Latin-1, names contain spaces | Parsed from both ends, decoded as Latin-1 |
 | History | Community dataset, not an official DB product | Used for history and volume only; live KPIs come from the official API |
+| Claims | Personal data (name, email, IBAN) in `customer` | Stays in raw; pseudonymised in silver; `cdc_reader` cannot read the business tables |
+| Claims | Withdrawn claims are hard-deleted | The change table keeps a `D` row with the old values, so deletes reach the lake |
+| Claims | Passengers round their reported delay up | Silver compares `reported_delay_min` with the observed delay of the same journey |
+| Claims | Identity ids can commit out of order | Extract takes a short SHARE lock before reading the high-water mark (ADR-0005) |
 
 ## Revision behaviour
 
