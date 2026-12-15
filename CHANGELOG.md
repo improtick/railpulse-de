@@ -61,3 +61,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - Data model (`docs/data-model.md`): conceptual, logical (silver, 3NF) and physical (gold, star schema) ERDs in Mermaid, built from the real bronze columns.
 - Kimball bus matrix, grain and fact type per fact (transaction, periodic snapshot, accumulating snapshot), additivity of every measure, SCD type per dimension, role-playing dimensions, unknown members (-1/-2), late data and backfill rules.
 - ADR-0008 (3NF silver, star schema gold, alternatives incl. Data Vault and One Big Table) and a German glossary (`docs/glossary.md`).
+
+## [0.9.0] - 2026-12-15
+### Added
+- dbt project in `transform/` with its own environment (dbt Core 1.12.7, dbt-databricks 1.13.1), browser login, and a committed `profiles.yml` without secrets.
+- Staging views over bronze and 10 silver tables in third normal form: journey, stop_event, station_version, station_weather_map, weather_station, weather_observation, customer, ticket, claim, claim_status_change.
+- Incremental MERGE for stop events, journeys and weather (newest observation wins, 3-hour look-back); full rebuild for the claims CDC state, including withdrawals and status history.
+- Pseudonymised customers (salted SHA-256, postcode area) with a Terraform-generated salt in the `rpde` secret scope.
+- 57 data tests, 6 unit tests (DST, latest version, look-back, service day, CDC, PII), source freshness, and sqlfluff in pre-commit; `make dbt-setup`, `dbt-debug`, `dbt-silver`, `dbt-freshness`, `dbt-full-refresh`; ADR-0009.

@@ -120,7 +120,7 @@ erDiagram
     }
     customer {
         bigint customer_id PK
-        string customer_hash "salted sha256, salt in Key Vault"
+        string customer_hash "salted sha256, salt in secret scope"
         string email_hash
         string iban_hash
         string postcode_area "first 2 digits only"

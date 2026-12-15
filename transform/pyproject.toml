@@ -1,0 +1,13 @@
+# dbt has its own environment: dbt-databricks pins pydantic below what the app needs.
+# Run it through make (dbt-setup, dbt-build, ...), never with a global dbt.
+[project]
+name = "railpulse-transform"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "dbt-core==1.12.7",  # newest that dbt-databricks 1.13.1 allows
+    "dbt-databricks==1.13.1",
+]
+
+[tool.uv]
+package = false

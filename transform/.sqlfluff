@@ -1,0 +1,25 @@
+# SQL style for dbt models. Jinja templater: lints without a warehouse connection.
+[sqlfluff]
+dialect = databricks
+templater = jinja
+max_line_length = 100
+# RF03: struct fields (platform.name) look like table refs; CP02: bronze keeps the
+# camelCase source names (journeyId), staging renames them.
+exclude_rules = structure.column_order, references.consistent, capitalisation.identifiers
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = macros
+
+[sqlfluff:indentation]
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:references.keywords]
+# "source" (live or history) is a column name from the data model
+ignore_words = source

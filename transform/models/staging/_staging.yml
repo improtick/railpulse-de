@@ -1,0 +1,76 @@
+version: 2
+
+# Staging tests catch source problems before silver: keys present, values parseable.
+models:
+  - name: stg_openboards__events
+    description: OpenBoards events per poll, typed; kind is arrival or departure.
+    columns:
+      - name: journey_id
+        data_tests: [not_null]
+      - name: eva
+        data_tests: [not_null]
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [arrival, departure]
+      - name: planned_utc
+        description: Null only if timeSchedule could not be parsed.
+        data_tests: [not_null]
+      - name: time_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [SCHEDULE, PREVIEW, REAL]
+
+  - name: stg_history__stop_events
+    description: piebro history unpivoted to one arrival and one departure event per stop, UTC.
+    columns:
+      - name: journey_id
+        description: Trip id plus trip start; null would mean an unexpected stop id format.
+        data_tests: [not_null]
+      - name: eva
+        data_tests: [not_null]
+      - name: planned_utc
+        data_tests: [not_null]
+
+  - name: stg_stations
+    description: DB station master data per CSV version.
+    columns:
+      - name: eva
+        description: Stations without an EVA number are counted here and left out of silver.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: traffic
+        description: FV long distance, RV regional, nur DPN other operators only.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [FV, RV, nur DPN]
+              config:
+                severity: warn  # profiling found 78 and "RVnur DPN": counted, kept as is
+
+  - name: stg_dwd__observations
+    description: DWD hourly values per station, product and hour (repeat across daily zips).
+  - name: stg_dwd__stations
+    description: DWD station list per product.
+  - name: stg_claims__customers
+    description: Customer changes with raw PII; ephemeral, never stored.
+  - name: stg_claims__tickets
+    description: Ticket changes from CDC.
+    columns:
+      - name: op
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [I, U, D]
+  - name: stg_claims__claims
+    description: Claim changes from CDC.
+    columns:
+      - name: op
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [I, U, D]

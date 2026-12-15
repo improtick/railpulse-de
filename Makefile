@@ -5,10 +5,12 @@ export
 
 .DEFAULT_GOAL := help
 .PHONY: help setup format lint typecheck test check \
-        infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync secrets-push env-sync to secrets-push env-sync \
-		profile-fetch profile-report function-build function-deploy function-run function-settings \
+        infra-bootstrap infra-init infra-plan infra-apply infra-apply-azure infra-apply-dbx infra-destroy infra-fmt \
+        secrets-push env-sync profile-fetch profile-report \
+        function-build function-deploy function-run function-settings \
         claims-up claims-down claims-psql claims-simulate claims-extract \
-        bundle-deploy stream-bronze stream-replay test-spark bronze-files bronze-reset
+        bundle-deploy stream-bronze stream-replay test-spark bronze-files bronze-reset \
+        dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -22,7 +24,6 @@ export TF_VAR_alert_email := $(ALERT_EMAIL)
 export TF_VAR_my_ip := $(MY_IP)
 export TF_VAR_state_storage_account := rpdetfstate$(RPDE_SUFFIX)
 
-
 # Claims database ("on-prem" Postgres in Docker) and the lake account the laptop jobs write to.
 CLAIMS_COMPOSE := docker compose -f docker/claims/compose.yaml
 HOURS ?= 6
@@ -33,6 +34,11 @@ EVENTHUB_FQDN := rpde-$(RPDE_ENV)-ehns-$(RPDE_SUFFIX).servicebus.windows.net
 export DATABRICKS_AUTH_TYPE := azure-cli
 export BUNDLE_VAR_eventhub_fqdn := $(EVENTHUB_FQDN)
 export BUNDLE_VAR_alert_email := $(ALERT_EMAIL)
+
+# dbt runs in its own environment (transform/pyproject.toml) and reads host + warehouse
+# from .env; you log in through the browser once (OAuth), no token in any file.
+DBT := uv run --project transform dbt
+DBT_ARGS := --project-dir transform --profiles-dir transform
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -90,7 +96,6 @@ infra-apply-dbx:  ## Build/refresh Unity Catalog on top of Azure
 infra-apply: infra-apply-azure infra-apply-dbx  ## Build everything
 
 KV_NAME := rpde-$(RPDE_ENV)-kv-$(RPDE_SUFFIX)
-
 RG_NAME := rpde-$(RPDE_ENV)-rg
 FUNC_APP := rpde-$(RPDE_ENV)-ingest-$(RPDE_SUFFIX)
 FUNC_BUILD := build/function
@@ -115,6 +120,11 @@ function-build:  ## Assemble the Function package in build/function (app + railp
 function-deploy: function-build  ## Publish the ingestion Function to Azure (remote build)
 	cd $(FUNC_BUILD) && func azure functionapp publish $(FUNC_APP) --python
 
+function-settings:  ## Remove the key-based storage settings the azurerm provider adds (issue #29993)
+	az functionapp config appsettings delete -g $(RG_NAME) -n $(FUNC_APP) \
+	  --setting-names AzureWebJobsStorage DEPLOYMENT_STORAGE_CONNECTION_STRING -o none
+	@echo "Key-based storage settings removed from $(FUNC_APP); the host now uses its managed identity"
+
 function-run:  ## Run one timer function now, e.g. make function-run FN=land_dwd
 	@host=$$(az resource show -g $(RG_NAME) -n $(FUNC_APP) --resource-type Microsoft.Web/sites \
 	  --query properties.defaultHostName -o tsv); \
@@ -124,11 +134,6 @@ function-run:  ## Run one timer function now, e.g. make function-run FN=land_dwd
 	curl -sS -o /dev/null -w "$(FN): HTTP %{http_code} (202 = started)\n" -X POST \
 	  -H "x-functions-key: $$key" -H "Content-Type: application/json" -d '{}' \
 	  "https://$$host/admin/functions/$(FN)"
-
-function-settings:  ## Remove the key-based storage settings the azurerm provider adds (issue #29993)
-	az functionapp config appsettings delete -g $(RG_NAME) -n $(FUNC_APP) \
-	  --setting-names AzureWebJobsStorage DEPLOYMENT_STORAGE_CONNECTION_STRING -o none
-	@echo "Key-based storage settings removed from $(FUNC_APP); the host now uses its managed identity"
 
 claims-up:  ## Build and start the claims Postgres; waits until it is healthy
 	$(CLAIMS_COMPOSE) up -d --build --wait
@@ -161,6 +166,23 @@ bronze-files:  ## Run the bronze job now: Auto Loader for all files, the stream,
 bronze-reset:  ## Forget one source's checkpoint + schema (only if its table has none of its rows)
 	@test -n "$(SOURCE)" || { echo "Usage: make bronze-reset SOURCE=openboards_arrivals"; exit 1; }
 	databricks fs rm -r dbfs:/Volumes/rpde_$(RPDE_ENV)/ops/checkpoints/files/$(SOURCE)
+
+dbt-setup:  ## Install dbt in its own environment, plus its packages
+	uv sync --project transform
+	$(DBT) deps $(DBT_ARGS)
+
+dbt-debug:  ## Check the dbt connection (the first run opens the browser to log in)
+	$(DBT) debug $(DBT_ARGS)
+
+dbt-silver:  ## Silver: unit tests, models and data tests, in dependency order
+	$(DBT) build $(DBT_ARGS) --select staging silver
+
+dbt-freshness:  ## Are the bronze sources fresh? Limits are in transform/models/staging/_sources.yml
+	$(DBT) source freshness $(DBT_ARGS)
+
+dbt-full-refresh:  ## Rebuild one incremental model from bronze, e.g. make dbt-full-refresh MODEL=stop_event
+	@test -n "$(MODEL)" || { echo "Usage: make dbt-full-refresh MODEL=stop_event"; exit 1; }
+	$(DBT) build $(DBT_ARGS) --select $(MODEL) --full-refresh
 
 test-spark:  ## Spark tests on a local Spark (needs Java; CI runs them too)
 	uv run --group spark pytest tests/spark

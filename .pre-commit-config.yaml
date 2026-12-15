@@ -6,11 +6,11 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
-        args: [--unsafe]
+        args: [--unsafe]  # allow custom tags used by Databricks bundles
       - id: check-added-large-files
         args: [--maxkb=1024]
       - id: detect-private-key
-      - id: no-commit-to-branch
+      - id: no-commit-to-branch  # forces branch + PR workflow
         args: [--branch, main]
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
@@ -18,6 +18,12 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+  - repo: https://github.com/sqlfluff/sqlfluff
+    rev: 4.6.0
+    hooks:
+      # dbt SQL style; settings in transform/.sqlfluff (jinja templater, no warehouse needed)
+      - id: sqlfluff-lint
+        files: ^transform/(models|tests)/.*\.sql$
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:

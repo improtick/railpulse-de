@@ -6,6 +6,10 @@ terraform {
       source  = "databricks/databricks"
       version = "1.147.1"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "3.9.1"
+    }
   }
 
   backend "azurerm" {}

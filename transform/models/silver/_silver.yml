@@ -1,0 +1,316 @@
+version: 2
+
+# Silver: third normal form, one table per entity (docs/data-model.md, ADR-0009).
+models:
+  - name: journey
+    description: One train run per service day with its line and end points (live and history).
+    columns:
+      - name: journey_id
+        description: OpenBoards journeyId; history uses trip id plus trip start.
+        data_tests: [unique, not_null]
+      - name: service_date
+        description: Service day (Betriebstag) of the trip start in Europe/Berlin.
+        data_tests: [not_null]
+      - name: category
+        description: Train category (Gattung), e.g. ICE, RE, S.
+      - name: journey_number
+        description: Train number (Zugnummer).
+      - name: line
+        description: Line name (Linie), e.g. RE 1; often empty for long-distance trains.
+      - name: origin_eva
+        description: EVA number of the first station (live only).
+      - name: destination_eva
+        description: EVA number of the last station (live only).
+      - name: source
+        description: live (OpenBoards) or history (piebro).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [live, history]
+      - name: last_seen_utc
+        description: Time of the observation this row comes from (poll time, or history file time).
+      - name: _ingested_ts
+        description: Bronze load time of that observation; the incremental high-water mark.
+
+  - name: stop_event
+    description: Latest known state of every arrival and departure (journey x station x kind).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [journey_id, eva, kind]
+    columns:
+      - name: journey_id
+        description: The train run this stop belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('journey')
+                field: journey_id
+      - name: eva
+        description: EVA number of the station.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('station_version')
+                field: eva
+              config:
+                severity: warn  # newer stations are missing from the 2020 file: unknown member in gold
+      - name: kind
+        description: arrival or departure.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [arrival, departure]
+      - name: planned_utc
+        description: Planned time (Soll), UTC.
+        data_tests: [not_null]
+      - name: actual_utc
+        description: Actual or forecast time (Ist / Prognose), UTC; null when cancelled.
+      - name: time_type
+        description: SCHEDULE (no live data), PREVIEW (forecast) or REAL (happened); history is REAL.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [SCHEDULE, PREVIEW, REAL]
+      - name: planned_platform
+        description: Planned platform (Gleis); not in history.
+      - name: actual_platform
+        description: Actual platform; not in history.
+      - name: is_cancelled
+        description: The stop did not happen (Ausfall).
+        data_tests: [not_null]
+      - name: is_additional
+        description: Stop not in the timetable (Zusatzhalt).
+      - name: delay_min
+        description: actual_utc - planned_utc in minutes (one decimal); null when cancelled.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -60
+                max_value: 1440
+              config:
+                severity: warn  # more than 1 hour early or 1 day late is a data error
+      - name: first_seen_utc
+        description: First time we saw this event (kept on updates).
+      - name: last_seen_utc
+        description: Time of the observation this row comes from.
+      - name: source
+        description: live or history.
+      - name: _ingested_ts
+        description: Bronze load time; the incremental high-water mark per source.
+
+  - name: station_version
+    description: Every version of the station master data, with when it first landed.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [eva, version_sha]
+    columns:
+      - name: eva
+        description: EVA number (business key of a station).
+        data_tests: [not_null]
+      - name: version_sha
+        description: Content hash of the station CSV file the row comes from.
+      - name: ds100
+        description: Operating code (DS100 / RL100).
+      - name: name
+        description: Station name.
+      - name: traffic
+        description: FV, RV or nur DPN.
+      - name: lat
+        description: Latitude (WGS84).
+      - name: lon
+        description: Longitude (WGS84).
+      - name: first_landed_utc
+        description: When this file version first landed; valid_from for SCD2 in gold.
+
+  - name: weather_station
+    description: DWD weather stations.
+    columns:
+      - name: weather_station_id
+        description: DWD station id, 5 digits.
+        data_tests: [unique, not_null]
+      - name: name
+        description: Station name.
+      - name: state
+        description: Federal state (Bundesland).
+      - name: lat
+        description: Latitude.
+      - name: lon
+        description: Longitude.
+      - name: height_m
+        description: Height above sea level in metres.
+
+  - name: weather_observation
+    description: Hourly DWD values, one row per station, product and hour.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [weather_station_id, product, observed_utc]
+    columns:
+      - name: weather_station_id
+        description: DWD station id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('weather_station')
+                field: weather_station_id
+      - name: product
+        description: air_temperature (degrees C) or precipitation (mm per hour).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [air_temperature, precipitation]
+      - name: observed_utc
+        description: End of the measured hour, UTC.
+        data_tests: [not_null]
+      - name: value
+        description: Measured value; null where DWD reports -999 (missing).
+      - name: quality_level
+        description: DWD quality level (QN) of the value.
+      - name: published_utc
+        description: Modified time of the DWD file the value comes from.
+      - name: _ingested_ts
+        description: Bronze load time; the incremental high-water mark.
+
+  - name: station_weather_map
+    description: Nearest DWD station with data per railway station and product.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [eva, product]
+    columns:
+      - name: eva
+        description: EVA number of the railway station.
+      - name: product
+        description: air_temperature or precipitation.
+      - name: weather_station_id
+        description: Nearest DWD station that has values for this product.
+        data_tests: [not_null]
+      - name: distance_km
+        description: Great-circle distance between the two stations.
+
+  - name: customer
+    description: Pseudonymised customers; raw names, e-mails and IBANs stay in bronze.
+    columns:
+      - name: customer_id
+        description: Source key from the claims database.
+        data_tests: [unique, not_null]
+      - name: customer_hash
+        description: Salted SHA-256 of the customer id; the key gold and analysts use.
+        data_tests: [unique, not_null]
+      - name: email_hash
+        description: Salted SHA-256 of the trimmed, lower-case e-mail.
+      - name: iban_hash
+        description: Salted SHA-256 of the IBAN without spaces; a change marks a new payout account.
+      - name: postcode_area
+        description: First two digits of the postcode (Leitregion).
+      - name: created_utc
+        description: Created in the claims database.
+      - name: updated_utc
+        description: Last updated in the claims database.
+
+  - name: ticket
+    description: Tickets with route, price and the journey they are for.
+    columns:
+      - name: ticket_id
+        description: Source key.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Owner of the ticket.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('customer')
+                field: customer_id
+      - name: journey_id
+        description: The train run the ticket is for.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('journey')
+                field: journey_id
+              config:
+                severity: warn  # a ticket can arrive before its journey reaches silver
+      - name: from_eva
+        description: EVA number of the departure station.
+      - name: to_eva
+        description: EVA number of the arrival station (where the delay counts).
+      - name: price_eur
+        description: Ticket price in EUR.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+      - name: travel_class
+        description: 1 or 2.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: planned_arrival_utc
+        description: Planned arrival at to_eva.
+      - name: created_utc
+        description: Created in the claims database.
+      - name: updated_utc
+        description: Last updated in the claims database.
+
+  - name: claim
+    description: Current state of every claim; withdrawn claims stay, flagged.
+    columns:
+      - name: claim_id
+        description: Source key.
+        data_tests: [unique, not_null]
+      - name: ticket_id
+        description: The ticket the claim is for.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('ticket')
+                field: ticket_id
+      - name: status
+        description: submitted, approved, rejected or paid (last status before a withdrawal).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [submitted, approved, rejected, paid]
+      - name: submitted_utc
+        description: Submitted by the passenger.
+        data_tests: [not_null]
+      - name: decided_utc
+        description: Approved or rejected; null while open.
+      - name: paid_utc
+        description: Compensation paid; null until then.
+      - name: reject_reason
+        description: Why a claim was rejected.
+      - name: compensation_eur
+        description: Paid or approved amount in EUR.
+      - name: reported_delay_min
+        description: Delay the passenger reported (often rounded up).
+      - name: is_withdrawn
+        description: The passenger withdrew the claim (deleted at the source).
+      - name: updated_utc
+        description: Last updated in the claims database.
+
+  - name: claim_status_change
+    description: Every status change of a claim, including withdrawal.
+    columns:
+      - name: change_id
+        description: CDC change id.
+        data_tests: [unique, not_null]
+      - name: claim_id
+        description: The claim.
+        data_tests: [not_null]
+      - name: status
+        description: New status (submitted, approved, rejected, paid, withdrawn).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [submitted, approved, rejected, paid, withdrawn]
+      - name: changed_utc
+        description: When the status changed at the source.

@@ -112,3 +112,22 @@ resource "databricks_credential" "eventhubs" {
     access_connector_id = local.az.databricks_access_connector_id
   }
 }
+
+# Salt for pseudonymising claims PII in silver (salted SHA-256, Segment 09). Generated once
+# and kept in the encrypted remote state, so the same person keeps the same hash on every
+# run. Databricks-backed scope: SQL reads it with secret('rpde', 'pii_salt'); only you
+# (MANAGE, as creator) and principals granted READ can see it (ADR-0009).
+resource "random_password" "pii_salt" {
+  length  = 48
+  special = false
+}
+
+resource "databricks_secret_scope" "rpde" {
+  name = "rpde"
+}
+
+resource "databricks_secret" "pii_salt" {
+  scope        = databricks_secret_scope.rpde.name
+  key          = "pii_salt"
+  string_value = random_password.pii_salt.result
+}

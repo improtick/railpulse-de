@@ -34,3 +34,6 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-15 | Error column kept only the start of long errors | Root cause sits at the end; `_short()` keeps head 800 + tail 3000 chars | loader.py |
 | 2026-12-15 | First bronze run: 44.9M rows, 9 sources, 0 quarantined; reconciliation gap -20 = one slot still landing | Per-slot reconciliation shows where counts differ, not only by how much | ADR-0007 |
 | 2026-12-15 | Data model designed from the real bronze columns (126 columns, claims samples) | Silver 3NF, gold star: 5 facts (transaction, periodic, accumulating snapshot), 7 conformed dimensions, SCD2 for station and customer | ADR-0008 |
+| 2026-12-15 | dbt-databricks 1.13.1 pins pydantic < 2.13, the app needs 2.14 | dbt gets its own uv environment in `transform/` | ADR-0009 |
+| 2026-12-15 | First silver build: PASS=77 WARN=3 ERROR=0; stop_event 81.8M history + 6,560 live rows | Reconciliation: live keys 6,560 = 6,560; history 81,848,921 → 81,824,406 (0.03 % same journey, station and kind twice, latest kept) | ADR-0009 |
+| 2026-12-15 | Punctuality check from silver: history 83.9 %, live hubs 57.8 % (2,389 final arrivals) | Silver answers the business question before gold exists | data-model.md |
