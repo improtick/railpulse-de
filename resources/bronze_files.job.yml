@@ -1,0 +1,98 @@
+# Bronze batch: Auto Loader for every landing folder, the Event Hubs stream, then the
+# freshness check. Runs every 6 hours (Event Hubs keeps 1 day); Airflow takes over in
+# segment 12. Any failed task (also a stale source) sends an email.
+resources:
+  jobs:
+    bronze_files:
+      name: rpde-bronze-files
+      max_concurrent_runs: 1  # tasks share checkpoints
+      performance_target: STANDARD  # fewer DBUs; 4-6 min start is fine for a batch
+      timeout_seconds: 5400
+      schedule:
+        quartz_cron_expression: "0 0 0/6 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED  # development mode pauses schedules unless set here
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      tasks:
+        - task_key: setup
+          environment_key: default
+          spark_python_task:
+            python_file: ../pipelines/bronze_files.py
+            parameters: ["--catalog", "${var.catalog}", "--group", "setup"]
+
+        - task_key: openboards
+          depends_on: [{task_key: setup}]
+          environment_key: default
+          max_retries: 1  # a new column stops Auto Loader once; the retry uses the new schema
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../pipelines/bronze_files.py
+            parameters: ["--catalog", "${var.catalog}", "--group", "openboards", "--run-id", "{{job.run_id}}"]
+
+        - task_key: claims
+          depends_on: [{task_key: setup}]
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../pipelines/bronze_files.py
+            parameters: ["--catalog", "${var.catalog}", "--group", "claims", "--run-id", "{{job.run_id}}"]
+
+        - task_key: history
+          depends_on: [{task_key: setup}]
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../pipelines/bronze_files.py
+            parameters: ["--catalog", "${var.catalog}", "--group", "history", "--run-id", "{{job.run_id}}"]
+
+        - task_key: stations
+          depends_on: [{task_key: setup}]
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../pipelines/bronze_files.py
+            parameters: ["--catalog", "${var.catalog}", "--group", "stations", "--run-id", "{{job.run_id}}"]
+
+        - task_key: dwd
+          depends_on: [{task_key: setup}]
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../pipelines/bronze_files.py
+            parameters: ["--catalog", "${var.catalog}", "--group", "dwd", "--run-id", "{{job.run_id}}"]
+
+        - task_key: runs
+          depends_on: [{task_key: setup}]
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../pipelines/bronze_files.py
+            parameters: ["--catalog", "${var.catalog}", "--group", "runs", "--run-id", "{{job.run_id}}"]
+
+        - task_key: train_events  # the Event Hubs stream job, so it runs at least daily
+          run_job_task:
+            job_id: ${resources.jobs.bronze_train_events.id}
+
+        - task_key: freshness
+          depends_on: [{task_key: runs}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../pipelines/freshness.py
+            parameters: ["--catalog", "${var.catalog}"]
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl
+      tags:
+        project: railpulse-de
+        layer: bronze

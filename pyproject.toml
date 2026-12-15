@@ -28,6 +28,9 @@ dev = [
 ]
 spark = [
     "pyspark==4.0.1",
+    "delta-spark==4.0.1",
+    "pandas==2.3.3",
+    "pyarrow==22.0.0",
 ]
 
 [build-system]
@@ -62,6 +65,6 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [[tool.mypy.overrides]]
-# pyspark is installed only where Spark code runs (Databricks, CI spark group)
-module = ["pyspark.*", "databricks.*"]
+# pyspark, pandas, pyarrow, delta: only where Spark runs (Databricks, the spark group)
+module = ["pyspark.*", "databricks.*", "pandas.*", "pyarrow.*", "delta.*"]
 ignore_missing_imports = true
