@@ -4,4 +4,4 @@
 
 🚧 Under construction. See [docs/plan.md](docs/plan.md) and [docs/requirements.md](docs/requirements.md).
 
-**Data:** Deutsche Bahn AG, Timetables API, CC BY 4.0. Data was transformed. Not affiliated with or endorsed by Deutsche Bahn. Weather: Deutscher Wetterdienst (DWD), open data.
+**Data:** DB InfraGO AG, OpenBoards API (only aggregated results are published); DB station data and the piebro/deutsche-bahn-data history, CC BY 4.0. Data was transformed. Not affiliated with or endorsed by Deutsche Bahn. Weather: Deutscher Wetterdienst (DWD), open data.
