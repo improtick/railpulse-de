@@ -25,3 +25,7 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-15 | `function-run` HTTP 000, make Error 6 | DNS miss right after deploy | Re-run after a minute; target prints the host and uses `curl -sS` |
 | 2026-12-15 | Claims DB in Docker, CDC via trigger change table | Azure PostgreSQL blocked for the student offer; Debezium too heavy for 3 tables | ADR-0005 |
 | 2026-12-15 | Healthcheck uses TCP (`pg_isready -h 127.0.0.1`) | Socket check passes during first-start init | Dockerfile |
+| 2026-12-15 | Landing stopped after an infra apply (403 AuthenticationFailed in App Insights) | azurerm re-writes key-based `AzureWebJobsStorage` on every Function App update (#29993); `ignore_changes` only hides it. `infra-apply-azure` now ends with `function-settings`. Gap in raw ~08:40–11:15 UTC | Makefile |
+| 2026-12-15 | Producer over AMQP (azure-eventhub), consumer over the Kafka endpoint | AMQP SDK + Schema Registry encoder is the native Azure path; Spark reads Kafka with a UC service credential, no keys | ADR-0006 |
+| 2026-12-15 | Serverless streaming only with Trigger.AvailableNow | Serverless has no continuous triggers; scheduled runs also cost nothing between runs. Event Hubs keeps 1 day, so run at least daily | ADR-0006 |
+| 2026-12-15 | PySpark in a separate `spark` dependency group | Keeps the Function and default env light; Spark test skips without it | pyproject.toml |

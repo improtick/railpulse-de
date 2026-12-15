@@ -5,14 +5,17 @@ description = "RailPulse DE: German rail delay data platform"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"   # pinned: Databricks serverless + Azure Functions both run 3.12
 dependencies = [
+    "pydantic>=2.14,<3",
+    "httpx==0.29.0",
+    "tenacity==9.2.1",
     "azure-functions==1.26.0",
     "azure-identity==1.27.1",
-    "azure-keyvault-secrets==4.12.0",
     "azure-storage-blob==12.31.1",
-    "httpx==0.29.0",
+    "azure-keyvault-secrets==4.12.0",
     "psycopg[binary]==3.3.10",
-    "pydantic>=2.14,<3",
-    "tenacity==9.2.1",
+    "azure-eventhub==5.15.1",
+    "azure-schemaregistry==1.3.0",
+    "azure-schemaregistry-avroencoder==1.0.0",
 ]
 
 [dependency-groups]
@@ -22,6 +25,9 @@ dev = [
     "mypy==2.4.1",
     "pre-commit==4.7.0",
     "polars==2.2.0",
+]
+spark = [
+    "pyspark==4.0.1",
 ]
 
 [build-system]
@@ -54,3 +60,8 @@ files = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[[tool.mypy.overrides]]
+# pyspark is installed only where Spark code runs (Databricks, CI spark group)
+module = ["pyspark.*", "databricks.*"]
+ignore_missing_imports = true

@@ -100,3 +100,15 @@ resource "databricks_sql_endpoint" "dbt" {
     }
   }
 }
+
+
+# Streaming reads Event Hubs (Kafka endpoint) through a UC service credential: the same
+# Access Connector identity, which holds Azure Event Hubs Data Receiver on the namespace.
+resource "databricks_credential" "eventhubs" {
+  name    = "rpde_eventhubs"
+  purpose = "SERVICE"
+  comment = "Read train-changes from Event Hubs without keys"
+  azure_managed_identity {
+    access_connector_id = local.az.databricks_access_connector_id
+  }
+}

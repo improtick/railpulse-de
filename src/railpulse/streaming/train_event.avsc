@@ -1,0 +1,23 @@
+{
+  "type": "record",
+  "name": "TrainEvent",
+  "namespace": "de.railpulse.v1",
+  "doc": "One version of an arrival or departure of one journey at one station (DB OpenBoards).",
+  "fields": [
+    {"name": "event_id", "type": "string", "doc": "sha256 of the business content: same content, same id"},
+    {"name": "journey_id", "type": "string"},
+    {"name": "eva", "type": "string", "doc": "station number"},
+    {"name": "kind", "type": {"type": "enum", "name": "Kind", "symbols": ["arrival", "departure"]}},
+    {"name": "category", "type": ["null", "string"], "default": null},
+    {"name": "journey_number", "type": ["null", "string"], "default": null},
+    {"name": "line", "type": ["null", "string"], "default": null},
+    {"name": "planned_utc", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "effective_utc", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "event time"},
+    {"name": "time_type", "type": "string", "doc": "SCHEDULE | PREVIEW | REAL"},
+    {"name": "planned_platform", "type": ["null", "string"], "default": null},
+    {"name": "platform", "type": ["null", "string"], "default": null},
+    {"name": "is_cancelled", "type": "boolean"},
+    {"name": "is_additional", "type": "boolean"},
+    {"name": "observed_utc", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "poll slot that saw this version"}
+  ]
+}

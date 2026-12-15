@@ -17,7 +17,8 @@ from railpulse.ingest import jobs
 from railpulse.ingest.config import HISTORY_MONTHS_BACK, POLL_EVERY_MIN, STATIONS_CSV_URL
 from railpulse.ingest.store import BlobRawStore
 from railpulse.sources import dwd
-from railpulse.sources.db_openboards import DbOpenBoardsClient
+from railpulse.sources.db_openboards import DbOpenBoardsClient, Kind
+from railpulse.streaming.producer import EventHubPublisher
 
 app = func.FunctionApp()
 log = logging.getLogger("railpulse.function")
@@ -50,13 +51,22 @@ def _db_secrets() -> tuple[str, str]:
     return client_id, api_key
 
 
+@cache
+def _publisher() -> EventHubPublisher:
+    """One Event Hubs producer per instance, reused across runs (connections are costly)."""
+    return EventHubPublisher(os.environ["EVENTHUB_FQDN"], _credential())
+
+
 @app.timer_trigger(arg_name="timer", schedule="0 */2 * * * *")
 def land_openboards(timer: func.TimerRequest) -> None:
-    """Every 2 minutes: arrivals + departures of the 20 hubs."""
+    """Every 2 minutes: land arrivals + departures of the 20 hubs, then publish their events."""
     slot = jobs.floor_slot(datetime.now(UTC), POLL_EVERY_MIN)
     client_id, api_key = _db_secrets()
+    store = _store()
+    boards: list[tuple[Kind, bytes]] = []
     with DbOpenBoardsClient(client_id, api_key) as client:
-        jobs.land_openboards(client, _store(), slot)
+        jobs.land_openboards(client, store, slot, on_board=lambda k, raw: boards.append((k, raw)))
+    jobs.publish_boards(boards, slot, _publisher(), store)
 
 
 @app.timer_trigger(arg_name="timer", schedule="0 30 5 * * *")

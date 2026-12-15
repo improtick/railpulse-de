@@ -1,0 +1,26 @@
+# Databricks Asset Bundle: the jobs and the code they run, deployed per target.
+# Auth: your az login (make exports DATABRICKS_HOST and DATABRICKS_AUTH_TYPE=azure-cli).
+bundle:
+  name: railpulse
+
+include:
+  - resources/*.yml
+
+artifacts:
+  railpulse_wheel:
+    type: whl
+    build: uv build --wheel
+    path: .
+    dynamic_version: true  # unique version per deploy, so serverless never reuses an old wheel
+
+variables:
+  catalog:
+    description: Unity Catalog catalog the jobs write to
+    default: rpde_dev
+  eventhub_fqdn:
+    description: Event Hubs namespace host name (make sets BUNDLE_VAR_eventhub_fqdn)
+
+targets:
+  dev:
+    mode: development  # resources get a [dev you] prefix; schedules stay paused
+    default: true
