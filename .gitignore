@@ -11,10 +11,10 @@ local.settings.json
 **/.terraform/*
 *.tfstate
 *.tfstate.*
-*.tfvars
-!*.tfvars.example
+*.secret.tfvars
+terraform.tfvars
+infra/**/backend.hcl
 crash.log
-.terraform.lock.hcl.bak
 
 # --- python ---
 .venv/

@@ -7,3 +7,5 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - Repo foundation: uv project, ruff, mypy, pytest, pre-commit with gitleaks, CI, PR template.
 - `railpulse.common.timeutil`: UTC storage and Berlin service-day rules with DST tests.
 - Requirements, ADR-0001 (stack), ADR-0002 (region), build log.
+- Terraform: remote state bootstrap, Azure stack (ADLS, Key Vault, Event Hubs + schema group, Function App, monitoring, Databricks workspace, budget alerts) and Unity Catalog stack (catalogs, schemas, volumes, SQL warehouse).
+- ADR-0003: environments as catalogs, two Terraform stacks, claims DB on-prem in Docker.
