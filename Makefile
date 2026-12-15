@@ -6,7 +6,8 @@ export
 .DEFAULT_GOAL := help
 .PHONY: help setup format lint typecheck test check \
         infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync secrets-push env-sync to secrets-push env-sync \
-		profile-fetch profile-report function-build function-deploy function-run function-settings
+		profile-fetch profile-report function-build function-deploy function-run function-settings \
+        claims-up claims-down claims-psql claims-simulate claims-extract
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -19,6 +20,12 @@ export TF_VAR_suffix := $(RPDE_SUFFIX)
 export TF_VAR_alert_email := $(ALERT_EMAIL)
 export TF_VAR_my_ip := $(MY_IP)
 export TF_VAR_state_storage_account := rpdetfstate$(RPDE_SUFFIX)
+
+
+# Claims database ("on-prem" Postgres in Docker) and the lake account the laptop jobs write to.
+CLAIMS_COMPOSE := docker compose -f docker/claims/compose.yaml
+HOURS ?= 6
+export LAKE_ACCOUNT := rpde$(RPDE_ENV)lake$(RPDE_SUFFIX)
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -114,6 +121,21 @@ function-settings:  ## Remove the key-based storage settings the azurerm provide
 	az functionapp config appsettings delete -g $(RG_NAME) -n $(FUNC_APP) \
 	  --setting-names AzureWebJobsStorage DEPLOYMENT_STORAGE_CONNECTION_STRING -o none
 	@echo "Key-based storage settings removed from $(FUNC_APP); the host now uses its managed identity"
+
+claims-up:  ## Build and start the claims Postgres; waits until it is healthy
+	$(CLAIMS_COMPOSE) up -d --build --wait
+
+claims-down:  ## Stop the claims Postgres (data is kept in its Docker volume)
+	$(CLAIMS_COMPOSE) down
+
+claims-psql:  ## Open psql in the claims database as the owner
+	$(CLAIMS_COMPOSE) exec db psql -U $${CLAIMS_DB_USER:-claims} -d $${CLAIMS_DB_NAME:-claims}
+
+claims-simulate:  ## New claims from the last HOURS of landed arrivals, then move older claims along
+	uv run python -m railpulse.claims simulate --hours $(HOURS)
+
+claims-extract:  ## CDC: land new change-table rows in raw (high-water mark = last landed file)
+	uv run python -m railpulse.claims extract
 
 infra-destroy:  ## Tear everything down (Unity Catalog first, then Azure)
 	$(TF_DBX) destroy

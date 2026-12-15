@@ -23,3 +23,5 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-15 | `func publish`: "Can't determine project language" | Publishing from a generated build folder | Add `--python` to the publish command |
 | 2026-12-15 | App unhealthy; 403 MAC signature on `azure-webjobs-secrets` | azurerm adds key-based `AzureWebJobsStorage` and `DEPLOYMENT_STORAGE_CONNECTION_STRING` (issue #29993); storage keys disabled | `make function-settings` + `lifecycle.ignore_changes` in the module |
 | 2026-12-15 | `function-run` HTTP 000, make Error 6 | DNS miss right after deploy | Re-run after a minute; target prints the host and uses `curl -sS` |
+| 2026-12-15 | Claims DB in Docker, CDC via trigger change table | Azure PostgreSQL blocked for the student offer; Debezium too heavy for 3 tables | ADR-0005 |
+| 2026-12-15 | Healthcheck uses TCP (`pg_isready -h 127.0.0.1`) | Socket check passes during first-start init | Dockerfile |

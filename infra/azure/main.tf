@@ -123,3 +123,11 @@ resource "azurerm_consumption_budget_subscription" "credit" {
     contact_emails = [var.alert_email]
   }
 }
+
+# The claims CDC extract runs on the laptop next to the "on-prem" database and writes
+# to raw as the signed-in admin (az login), so the admin may write blobs in the lake.
+resource "azurerm_role_assignment" "admin_lake" {
+  scope                = module.lake.account_id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = data.azurerm_client_config.current.object_id
+}

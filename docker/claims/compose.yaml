@@ -1,0 +1,20 @@
+# The "on-prem" claims database. Values come from .env (make exports them).
+name: railpulse-claims
+
+services:
+  db:
+    build: .
+    image: railpulse-claims-db:18.7
+    environment:
+      POSTGRES_DB: ${CLAIMS_DB_NAME:-claims}
+      POSTGRES_USER: ${CLAIMS_DB_USER:-claims}
+      POSTGRES_PASSWORD: ${CLAIMS_DB_PASSWORD:?Set CLAIMS_DB_PASSWORD in .env}
+      CLAIMS_CDC_PASSWORD: ${CLAIMS_CDC_PASSWORD:?Set CLAIMS_CDC_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${CLAIMS_DB_PORT:-5433}:5432"  # laptop only, never the network
+    volumes:
+      - claims-data:/var/lib/postgresql  # Postgres 18 images keep data in a versioned subfolder here
+    restart: unless-stopped
+
+volumes:
+  claims-data:
