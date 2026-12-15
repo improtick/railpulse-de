@@ -18,3 +18,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 ### Changed
 - DB source: Timetables API → OpenBoards API (DB replaced the product).
 - `.env.example` uses empty values instead of placeholders.
+
+## [0.4.0] - 2026-12-15
+### Added
+- Azure Function (Flex Consumption, Python 3.12) with 4 timers: OpenBoards every 2 min, DWD, stations and history daily.
+- `railpulse.ingest`: idempotent landing on deterministic paths, dead-letter files, run manifests in `landing/_runs/`.
+- High-water mark for the monthly history files; streamed 4 MB chunk upload.
+- Nearest active DWD station per hub (haversine, closed stations skipped).
+- ADR-0004 batch ingestion.
+### Fixed
+- Function host used key-based storage settings added by the azurerm provider; removed with `make function-settings` and kept out with `ignore_changes`.

@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import zipfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 
@@ -97,6 +98,7 @@ class WeatherStation:
     lat: float
     lon: float
     height_m: int
+    active_until: date
 
 
 def parse_station_list(raw: bytes) -> list[WeatherStation]:
@@ -123,6 +125,25 @@ def parse_station_list(raw: bytes) -> list[WeatherStation]:
                 lat=float(parts[4]),
                 lon=float(parts[5]),
                 height_m=int(parts[3]),
+                active_until=date.fromisoformat(parts[2]),  # YYYYMMDD is valid ISO basic
             )
         )
     return out
+
+
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance (haversine); good enough to pick the nearest station."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+def nearest_active(
+    stations: list[WeatherStation], lat: float, lon: float, active_since: date
+) -> WeatherStation:
+    """Closest station that still reported on or after ``active_since``."""
+    active = [s for s in stations if s.active_until >= active_since]
+    if not active:
+        raise ValueError("no active DWD station in the list")
+    return min(active, key=lambda s: distance_km(lat, lon, s.lat, s.lon))
