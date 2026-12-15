@@ -29,10 +29,11 @@ Agreed 14 Dec 2026 · build window 3 days + 1 spare · finish by 28 Dec 2026, th
 ```mermaid
 flowchart LR
   subgraph Sources
-    API[DB Timetables API<br/>plan + changes]
+    API[DB OpenBoards API<br/>arrivals + departures]
     STA[DB station data CSV]
     DWD[DWD weather files<br/>recent + history]
-    PG[(Azure PostgreSQL<br/>simulated claims)]
+    HIS[piebro history<br/>monthly parquet]
+    PG[(Postgres in Docker<br/>simulated claims, on-prem)]
   end
   subgraph Azure["Azure (Southeast Asia)"]
     FN[Azure Function<br/>Python, timer 2 min]
@@ -55,6 +56,7 @@ flowchart LR
   FN --> RAW
   FN -- change events --> EH --> BR
   PG -- CDC change table --> RAW
+  HIS -- monthly files --> RAW
   RAW --> BR --> SI --> GO --> MV --> PBI
   AF -. runs .-> BR & SI & GO
   AF -. failures .-> SL
@@ -67,7 +69,7 @@ flowchart LR
 | --- | --- |
 | Cloud + IaC | Azure for Students (Southeast Asia), Terraform (azurerm + databricks), remote state in Azure Storage |
 | Identity | Managed identities, Databricks Access Connector, Key Vault, GitHub OIDC via user-assigned managed identity |
-| Sources | DB Timetables API, DB station CSV, DWD files, Azure PostgreSQL Flexible Server B1ms (claims, CDC) |
+| Sources | DB OpenBoards API, DB station CSV (2020), DWD files, piebro/deutsche-bahn-data history (parquet), Postgres in Docker on the laptop (claims, CDC) |
 | Ingestion | Azure Function (Python) → ADLS Gen2 raw |
 | Streaming | Event Hubs Standard (Kafka) + Schema Registry → Structured Streaming |
 | Lakehouse | Azure Databricks Premium, serverless, Unity Catalog (dev + prod), Auto Loader, Delta |
@@ -90,20 +92,20 @@ flowchart LR
 | Orchestration | 10 | 10 | Data-interval runs, backfill, Assets, dynamic mapping, deferrable sensors, pools, SLA callback, DAG tests |
 | Batch ingestion | 10 | 10 | API rate limits + retries, files with schema evolution, Postgres CDC with high-water mark, raw unchanged |
 | Streaming | 10 | 10 | Schema Registry, keyed partitions, consumer groups, watermark + windowed agg, dedup, exactly-once, DLQ, replay |
-| Lakehouse / Spark | 10 | 10 | MERGE, schema evolution, time travel, liquid clustering, broadcast + skew fix on DWD history with before/after |
+| Lakehouse / Spark | 10 | 10 | MERGE, schema evolution, time travel, liquid clustering, broadcast + skew fix on the piebro history with before/after |
 | dbt | 10 | 10 | Staging/intermediate/marts, incremental merge, snapshots, macros, contracts, unit tests, docs, exposures |
 | Supporting (IaC, CI/CD, security, observability, BI, GDPR) | 8 | 8 | Terraform modules, slim CI + CD, OIDC, Slack alerts, run-metadata table, AI/BI dashboard, GDPR docs + erasure job |
 
-Known caveat: only 3–5 days of live data. Covered by DWD history for volume and stated in the README limits.
+Known caveat: only 3–5 days of live data. Covered by the piebro history (CC BY 4.0) and DWD history for volume and stated in the README limits.
 
 ## Segments
 
 | # | Day | Segment | Outcome |
 | --- | --- | --- | --- |
 | 01 | 1 | Foundation | Tools installed, repo + ruleset, pre-commit, CI skeleton, requirements.md, ADR-001 stack, first PR green |
-| 02 | 1 | Infrastructure | Terraform builds ADLS, Key Vault, Event Hubs, Postgres, Function App, App Insights, Databricks + Unity Catalog, budget alerts |
-| 03 | 1 | Source profiling | Profiling report + source catalogue for all 4 sources |
-| 04 | 1 | Batch ingestion | Function lands timetables, stations and weather in raw every 2 min, with retries and dead-letter (ingestion starts collecting data) |
+| 02 | 1 | Infrastructure | Terraform builds ADLS, Key Vault, Event Hubs, Function App, App Insights, Databricks + Unity Catalog, budget alerts |
+| 03 | 1 | Source profiling | Profiling report + source catalogue for all 5 sources |
+| 04 | 1 | Batch ingestion | Function lands OpenBoards snapshots, stations and weather in raw every 2 min, with retries and dead-letter (ingestion starts collecting data) |
 | 05 | 2 | Claims DB + CDC | Postgres schema, claims simulator, change table, incremental extract to raw |
 | 06 | 2 | Streaming | Producer with Schema Registry → Event Hubs → bronze stream: watermark, dedup, windowed agg, DLQ, replay |
 | 07 | 2 | Bronze + run metadata | Auto Loader for all file sources, quarantine, run-metadata table |
@@ -122,7 +124,7 @@ Known caveat: only 3–5 days of live data. Covered by DWD history for volume an
 
 - Mac (Apple silicon), Homebrew for CLIs, uv for Python 3.12, Docker Desktop.
 - Region: Southeast Asia (only allowed region). ADR documents the EU deviation; switching is one Terraform variable.
-- Names: prefix `rpde`, plus a 4-character suffix for globally unique names (storage, Key Vault, Event Hubs, Postgres).
+- Names: prefix `rpde`, plus a 4-character suffix for globally unique names (storage, Key Vault, Event Hubs).
 - Tags on every resource: `project=railpulse-de`, `env`, `owner`, `cost-center=student`.
 - Remote state: Azure Storage container `tfstate`, created once by a bootstrap step.
 - Auth: Azure CLI login locally; GitHub OIDC via user-assigned managed identity in CI; no personal tokens in CI.

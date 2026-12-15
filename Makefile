@@ -5,7 +5,7 @@ export
 
 .DEFAULT_GOAL := help
 .PHONY: help setup format lint typecheck test check \
-        infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync
+        infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync secrets-push env-sync to secrets-push env-sync profile-fetch profile-report
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -43,6 +43,12 @@ test:  ## Run unit tests
 
 check: lint typecheck test  ## Everything CI runs
 	uv run pre-commit run --all-files
+
+profile-fetch:  ## Pull live samples (DB API, DWD) into data/samples/
+	uv run python -m railpulse.profiling fetch
+
+profile-report:  ## Profile all samples into docs/profiling/profile-report.md
+	uv run python -m railpulse.profiling report
 
 infra-bootstrap:  ## One-time: create remote-state storage
 	./scripts/bootstrap_tfstate.sh

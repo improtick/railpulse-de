@@ -48,6 +48,10 @@ __azurite_db*__.json
 __blobstorage__/
 __queuestorage__/
 
+# --- local data samples (real source data never goes into git) ---
+data/
+
+
 # --- os / editors ---
 .DS_Store
 .idea/

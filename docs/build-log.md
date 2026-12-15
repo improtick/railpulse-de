@@ -15,3 +15,7 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-15 | Budget 400 "invalid email addresses" | placeholder in .env | set ALERT_EMAIL |
 | 2026-12-15 | Postgres SkuNotAvailable (B1ms, B2s) | Azure for Students blocks Burstable PG in southeastasia | postgres_enabled=false; claims DB in Docker (ADR-0003) |
 | 2026-12-15 | tfvars "Missing newline after argument" | echo appended to a line without newline | edit the file directly |
+- 2026-12-15 seg-03: DB Timetables API answered 401 "Cannot find valid subscription" → DB replaced it with OpenBoards; client rewritten, app subscribed to OpenBoards.
+- 2026-12-15 seg-03: DB Open Data portal no longer lists Haltestellendaten → official 2020 CSV from a GitHub mirror.
+- 2026-12-15 seg-03: `source .env` failed on a `<placeholder>` → `.env.example` uses empty values.
+- 2026-12-15 seg-03: OpenBoards truncates at 50 entries per transport type in a 3 h window → ingestion will use 30 min windows.

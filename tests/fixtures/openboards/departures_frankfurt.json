@@ -1,0 +1,25 @@
+{
+  "departures": [
+    {
+      "evaNumber": "8000105",
+      "journeyId": "20261215-a1b2c3",
+      "time": "2026-12-15T18:46:00+01:00",
+      "timeSchedule": "2026-12-15T18:34:00+01:00",
+      "timeType": "PREVIEW",
+      "platform": {"name": "9"},
+      "platformSchedule": {"name": "7"},
+      "transport": {"type": "HIGH_SPEED_TRAIN", "category": "ICE", "journeyNumber": 571, "line": {"name": "ICE 571"}}
+    },
+    {
+      "evaNumber": "8000105",
+      "journeyId": "20261215-d4e5f6",
+      "time": "2026-12-15T18:42:00+01:00",
+      "timeSchedule": "2026-12-15T18:42:00+01:00",
+      "timeType": "SCHEDULE",
+      "cancelled": true,
+      "platformSchedule": {"name": "19"},
+      "transport": {"type": "REGIONAL_TRAIN", "category": "RB", "journeyNumber": 15527, "line": {"name": "RB 58"}}
+    }
+  ],
+  "meta": {"consideredStopPlaces": ["8000105"], "truncatedTransportTypes": ["CITY_TRAIN"]}
+}
