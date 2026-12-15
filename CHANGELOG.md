@@ -36,3 +36,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - CDC extract: high-water mark from landed files, SHARE lock against out-of-order commits, read-only `cdc_reader` login, JSONL in `raw/landing/claims/changes/`.
 - Admin Storage Blob Data Contributor on the lake (Terraform) for laptop jobs.
 - ADR-0005 claims CDC.
+
+## [0.6.0] - 2026-12-15
+### Added
+- Streaming contract: Avro `TrainEvent` in the Event Hubs Schema Registry (group `rpde-contracts`, Backward).
+- Producer: the ingestion Function publishes each event version once per slot to `train-changes` (AMQP, managed identity, partition by `journey_id`); publish failures dead-lettered to `_deadletter/eventhubs`, manifest in `_runs/eventhubs`.
+- Bronze streaming job (Asset Bundle, serverless, AvailableNow) via the Kafka endpoint with a UC service credential: raw Kafka records, decoded events with `dropDuplicatesWithinWatermark(event_id)`, dead letters, 15-minute punctuality windows with watermark; `make stream-replay` rebuilds from raw.
+- Terraform: Schema Registry Contributor for the Function, Event Hubs Data Receiver for the Databricks access connector, `rpde_eventhubs` service credential.
+- Local Spark test of decode, dedup, DLQ and windows (`make test-spark`); ADR-0006.
+### Fixed
+- `make infra-apply-azure` now re-applies the identity-based Function settings, because every Function App update re-wrote key-based storage settings and stopped landing.

@@ -34,8 +34,12 @@ locals {
     lake_blob   = { scope = var.lake_account_id, role = "Storage Blob Data Contributor" }
     kv_reader   = { scope = var.key_vault_id, role = "Key Vault Secrets User" }
     eh_sender   = { scope = var.eventhub_namespace_id, role = "Azure Event Hubs Data Sender" }
+    # registers the TrainEvent schema on first publish; the group's Backward rule still
+    # rejects incompatible versions
+    eh_schema = { scope = var.eventhub_namespace_id, role = "Schema Registry Contributor" }
   }
-  roles = { for k, v in local.all_roles : k => v if k != "eh_sender" || var.eventhub_enabled }
+  eh_roles = ["eh_sender", "eh_schema"]
+  roles    = { for k, v in local.all_roles : k => v if !contains(local.eh_roles, k) || var.eventhub_enabled }
 }
 
 resource "azurerm_role_assignment" "func" {

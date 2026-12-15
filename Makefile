@@ -7,7 +7,8 @@ export
 .PHONY: help setup format lint typecheck test check \
         infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync secrets-push env-sync to secrets-push env-sync \
 		profile-fetch profile-report function-build function-deploy function-run function-settings \
-        claims-up claims-down claims-psql claims-simulate claims-extract
+        claims-up claims-down claims-psql claims-simulate claims-extract \
+        bundle-deploy stream-bronze stream-replay test-spark
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -26,6 +27,11 @@ export TF_VAR_state_storage_account := rpdetfstate$(RPDE_SUFFIX)
 CLAIMS_COMPOSE := docker compose -f docker/claims/compose.yaml
 HOURS ?= 6
 export LAKE_ACCOUNT := rpde$(RPDE_ENV)lake$(RPDE_SUFFIX)
+
+# Databricks CLI and Asset Bundles log in with your az login; the job needs the Event Hubs host.
+EVENTHUB_FQDN := rpde-$(RPDE_ENV)-ehns-$(RPDE_SUFFIX).servicebus.windows.net
+export DATABRICKS_AUTH_TYPE := azure-cli
+export BUNDLE_VAR_eventhub_fqdn := $(EVENTHUB_FQDN)
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -73,8 +79,9 @@ infra-fmt:  ## Check Terraform formatting and validate both stacks
 infra-plan:  ## Show what would change in Azure
 	$(TF_AZ) plan -var-file=envs/$(RPDE_ENV).tfvars
 
-infra-apply-azure:  ## Build/refresh the Azure stack
+infra-apply-azure:  ## Build/refresh the Azure stack, then strip the provider's key-based settings
 	$(TF_AZ) apply -var-file=envs/$(RPDE_ENV).tfvars
+	$(MAKE) function-settings
 
 infra-apply-dbx:  ## Build/refresh Unity Catalog on top of Azure
 	$(TF_DBX) apply
@@ -136,6 +143,19 @@ claims-simulate:  ## New claims from the last HOURS of landed arrivals, then mov
 
 claims-extract:  ## CDC: land new change-table rows in raw (high-water mark = last landed file)
 	uv run python -m railpulse.claims extract
+
+bundle-deploy:  ## Build the wheel and deploy the Databricks jobs (dev target)
+	databricks bundle deploy -t $(RPDE_ENV)
+
+stream-bronze:  ## Run the bronze stream once: all new Event Hubs records, then stop
+	databricks bundle run -t $(RPDE_ENV) bronze_train_events
+
+stream-replay:  ## Rebuild bronze events, dead letters and windows from the raw Kafka table
+	databricks bundle run -t $(RPDE_ENV) bronze_train_events \
+	  --python-params "--catalog,rpde_$(RPDE_ENV),--fqdn,$(EVENTHUB_FQDN),--replay"
+
+test-spark:  ## Spark tests on a local Spark (needs Java; CI runs them too)
+	uv run --group spark pytest tests/spark
 
 infra-destroy:  ## Tear everything down (Unity Catalog first, then Azure)
 	$(TF_DBX) destroy

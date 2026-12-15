@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    bronze_train_events:
+      name: rpde-bronze-train-events
+      max_concurrent_runs: 1  # two runs on the same checkpoints would conflict
+      tasks:
+        - task_key: bronze
+          spark_python_task:
+            python_file: ../pipelines/bronze_train_events.py
+            parameters: ["--catalog", "${var.catalog}", "--fqdn", "${var.eventhub_fqdn}"]
+          environment_key: default
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"  # Python 3.12, like the wheel
+            dependencies:
+              - ../dist/*.whl
+      tags:
+        project: railpulse-de
+        layer: bronze

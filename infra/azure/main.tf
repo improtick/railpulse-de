@@ -131,3 +131,11 @@ resource "azurerm_role_assignment" "admin_lake" {
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = data.azurerm_client_config.current.object_id
 }
+
+# The bronze stream reads Event Hubs as the Access Connector (UC service credential rpde_eventhubs).
+resource "azurerm_role_assignment" "dbx_eventhubs" {
+  count                = var.eventhubs_enabled ? 1 : 0
+  scope                = module.streaming[0].namespace_id
+  role_definition_name = "Azure Event Hubs Data Receiver"
+  principal_id         = module.databricks_workspace.access_connector_principal_id
+}

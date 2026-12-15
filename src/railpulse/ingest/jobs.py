@@ -25,7 +25,9 @@ from railpulse.ingest.config import (
 )
 from railpulse.ingest.store import RawStore
 from railpulse.sources import dwd
-from railpulse.sources.db_openboards import DbOpenBoardsClient, Kind, truncated_types
+from railpulse.sources.db_openboards import DbOpenBoardsClient, Kind, parse_board, truncated_types
+from railpulse.streaming.contract import to_record
+from railpulse.streaming.producer import Publisher
 
 log = logging.getLogger(__name__)
 
@@ -87,8 +89,12 @@ def land_openboards(
     store: RawStore,
     slot: datetime,
     stations: Iterable[str] = HUBS,
+    on_board: Callable[[Kind, bytes], None] | None = None,
 ) -> RunManifest:
-    """Poll arrivals + departures for each hub and land the raw JSON."""
+    """Poll arrivals + departures for each hub and land the raw JSON.
+
+    ``on_board`` gets every landed board, so the live path can publish it after landing.
+    """
     m = RunManifest("openboards", slot.isoformat(), datetime.now(UTC).isoformat())
     start = slot - timedelta(minutes=WINDOW_BACK_MIN)
     for eva in stations:
@@ -101,6 +107,8 @@ def land_openboards(
                 _dead_letter(store, "openboards", slot, f"{eva}_{kind}", repr(exc))
                 continue
             store.write(openboards_path(kind, eva, slot), raw)
+            if on_board:
+                on_board(kind, raw)
             m.landed += 1
             m.bytes_landed += len(raw)
             if cut := truncated_types(raw):
@@ -201,3 +209,26 @@ def land_history(
             continue
         m.landed += 1
     return _finish(store, m, floor_slot(now, 60))
+
+
+def publish_boards(
+    boards: list[tuple[Kind, bytes]], slot: datetime, publisher: Publisher, store: RawStore
+) -> RunManifest:
+    """Send the events of the landed boards to Event Hubs.
+
+    Raw is already landed, so a publish failure never loses data: it is dead-lettered and
+    the bronze batch path from raw still sees every event.
+    """
+    m = RunManifest("eventhubs", slot.isoformat(), datetime.now(UTC).isoformat())
+    records: dict[str, dict[str, object]] = {}
+    for kind, raw in boards:
+        for event in parse_board(raw, kind):
+            r = to_record(event, slot)
+            records[str(r["event_id"])] = r  # same journey seen at two hubs' boards: keep one
+    m.requested = len(records)
+    try:
+        m.landed = publisher.publish(list(records.values()))
+    except Exception as exc:  # noqa: BLE001 - any send failure is dead-lettered, never raised
+        m.failed = m.requested
+        _dead_letter(store, "eventhubs", slot, "publish", repr(exc))
+    return _finish(store, m, slot)
