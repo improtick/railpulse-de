@@ -8,7 +8,7 @@ export
         infra-bootstrap infra-init infra-plan infra-apply infra-destroy infra-fmt infra-apply-azure infra-apply-dbx secrets-push env-sync secrets-push env-sync to secrets-push env-sync \
 		profile-fetch profile-report function-build function-deploy function-run function-settings \
         claims-up claims-down claims-psql claims-simulate claims-extract \
-        bundle-deploy stream-bronze stream-replay test-spark
+        bundle-deploy stream-bronze stream-replay test-spark bronze-files bronze-reset
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -32,6 +32,7 @@ export LAKE_ACCOUNT := rpde$(RPDE_ENV)lake$(RPDE_SUFFIX)
 EVENTHUB_FQDN := rpde-$(RPDE_ENV)-ehns-$(RPDE_SUFFIX).servicebus.windows.net
 export DATABRICKS_AUTH_TYPE := azure-cli
 export BUNDLE_VAR_eventhub_fqdn := $(EVENTHUB_FQDN)
+export BUNDLE_VAR_alert_email := $(ALERT_EMAIL)
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -153,6 +154,13 @@ stream-bronze:  ## Run the bronze stream once: all new Event Hubs records, then 
 stream-replay:  ## Rebuild bronze events, dead letters and windows from the raw Kafka table
 	databricks bundle run -t $(RPDE_ENV) bronze_train_events \
 	  --python-params "--catalog,rpde_$(RPDE_ENV),--fqdn,$(EVENTHUB_FQDN),--replay"
+
+bronze-files:  ## Run the bronze job now: Auto Loader for all files, the stream, freshness check
+	databricks bundle run -t $(RPDE_ENV) bronze_files
+
+bronze-reset:  ## Forget one source's checkpoint + schema (only if its table has none of its rows)
+	@test -n "$(SOURCE)" || { echo "Usage: make bronze-reset SOURCE=openboards_arrivals"; exit 1; }
+	databricks fs rm -r dbfs:/Volumes/rpde_$(RPDE_ENV)/ops/checkpoints/files/$(SOURCE)
 
 test-spark:  ## Spark tests on a local Spark (needs Java; CI runs them too)
 	uv run --group spark pytest tests/spark

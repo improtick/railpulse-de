@@ -46,3 +46,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - Local Spark test of decode, dedup, DLQ and windows (`make test-spark`); ADR-0006.
 ### Fixed
 - `make infra-apply-azure` now re-applies the identity-based Function settings, because every Function App update re-wrote key-based storage settings and stopped landing.
+
+## [0.7.0] - 2026-12-15
+### Added
+- Bronze for every landing folder with Auto Loader (Trigger.AvailableNow, one checkpoint per source): OpenBoards events, claims CDC, history, stations, DWD observations and stations, landing manifests and dead letters.
+- Quarantine table with reason and original payload; exactly-once writes to bronze, quarantine and batch metrics (`txnAppId`/`txnVersion`, writer id renewed per checkpoint).
+- Run metadata: `ops.ingest_runs`, `ops.ingest_deadletters`, `ops.bronze_batches`, `ops.pipeline_runs` (status, files, rows in/good/quarantined, duration, error head and tail, job run id).
+- Freshness check (OpenBoards and Event Hubs 15 min, daily sources 26 h) that fails the job and emails.
+- Scheduled bronze job every 6 hours (serverless standard mode) that also runs the Event Hubs stream job; `make bronze-files`, `make bronze-reset`.
+- History Parquet read with pyarrow (`mapInArrow`) because Databricks refuses nanosecond timestamps; local Spark + Delta tests; ADR-0007.

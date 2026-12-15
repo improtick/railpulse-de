@@ -1,17 +1,13 @@
 """Bronze stream logic on a local Spark (CI installs the spark group; skipped elsewhere)."""
 
-import shutil
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
-pyspark = pytest.importorskip("pyspark")
-if shutil.which("java") is None:
-    pytest.skip("Spark needs Java", allow_module_level=True)
+pytest.importorskip("pyspark")  # the session itself comes from conftest.py
 
 from azure.schemaregistry.encoder.avroencoder import AvroEncoder  # noqa: E402
-from pyspark.sql import SparkSession  # noqa: E402
 from pyspark.sql import types as T  # noqa: E402, N812
 
 from railpulse.streaming import bronze  # noqa: E402
@@ -29,21 +25,6 @@ RAW_SCHEMA = T.StructType([
         T.StructField("key", T.StringType()), T.StructField("value", T.BinaryType())]))),
     T.StructField("ingested_ts", T.TimestampType()),
 ])  # fmt: skip
-
-
-@pytest.fixture(scope="module")
-def spark():
-    from pyspark.version import __version__ as v
-
-    s = (
-        SparkSession.builder.master("local[2]")
-        .config("spark.jars.packages", f"org.apache.spark:spark-avro_2.13:{v}")
-        .config("spark.sql.shuffle.partitions", "2")
-        .config("spark.sql.session.timeZone", "UTC")
-        .getOrCreate()
-    )
-    yield s
-    s.stop()
 
 
 def _encoder():

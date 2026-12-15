@@ -24,6 +24,7 @@ Profiling numbers live in [profiling/profile-report.md](profiling/profile-report
 | DB API | Cancellation is a flag, not a missing row | Keep the row, flag `is_cancelled` |
 | DB API | Free plan 10 requests/s; 429 on overrun; 401/403 explain the reason in the body | Client throttles; retries 429/5xx with exponential backoff and jitter; logs the 401 body and never retries it |
 | History | Scraped from the old Timetables API, so columns differ (`delay_in_min`, `arrival_planned_time`, ...) | Mapped to the OpenBoards event shape in silver |
+| History | Timestamps stored as Parquet `TIMESTAMP(NANOS)`; Spark cannot infer them (serverless cannot set `nanosAsLong`) | Bronze reads them as BIGINT epoch nanoseconds with a schema from the file footers; silver converts with `timestamp_micros(x DIV 1000)` |
 | Stations | Decimal comma in `Laenge`/`Breite` | `german_float` |
 | Stations | Older files are Windows-1252, newer UTF-8 with BOM | `decode` tries `utf-8-sig`, falls back to `cp1252`; non-ASCII count in the profile proves umlauts survived |
 | Stations | Column names change case between releases | Headers upper-cased before use; missing required columns fail loudly |

@@ -19,6 +19,8 @@ variables:
     default: rpde_dev
   eventhub_fqdn:
     description: Event Hubs namespace host name (make sets BUNDLE_VAR_eventhub_fqdn)
+  alert_email:
+    description: Gets job failure emails (make sets BUNDLE_VAR_alert_email from .env)
 
 targets:
   dev:

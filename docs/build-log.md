@@ -29,3 +29,7 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-15 | Producer over AMQP (azure-eventhub), consumer over the Kafka endpoint | AMQP SDK + Schema Registry encoder is the native Azure path; Spark reads Kafka with a UC service credential, no keys | ADR-0006 |
 | 2026-12-15 | Serverless streaming only with Trigger.AvailableNow | Serverless has no continuous triggers; scheduled runs also cost nothing between runs. Event Hubs keeps 1 day, so run at least daily | ADR-0006 |
 | 2026-12-15 | PySpark in a separate `spark` dependency group | Keeps the Function and default env light; Spark test skips without it | pyproject.toml |
+| 2026-12-15 | History load failed: `PARQUET_TYPE_ILLEGAL` TIMESTAMP(NANOS) | Databricks refuses nanosecond Parquet timestamps in every Spark read, even with an explicit BIGINT schema; serverless cannot set `nanosAsLong`. Read as `binaryFile` + pyarrow `mapInArrow`, timestamps as BIGINT epoch nanos | ADR-0007 |
+| 2026-12-15 | Board load failed: `STAR_EXPAND_NON_STRUCT_TYPE` on `meta` | Auto Loader's default `inferColumnTypes=false` makes every JSON object a string; boards now infer types, others keep text + hints | ADR-0007 |
+| 2026-12-15 | Error column kept only the start of long errors | Root cause sits at the end; `_short()` keeps head 800 + tail 3000 chars | loader.py |
+| 2026-12-15 | First bronze run: 44.9M rows, 9 sources, 0 quarantined; reconciliation gap -20 = one slot still landing | Per-slot reconciliation shows where counts differ, not only by how much | ADR-0007 |
