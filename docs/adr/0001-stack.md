@@ -9,7 +9,7 @@ Short, credit-funded build (100 USD Azure for Students, expiring 31 Dec 2026), 3
 | Layer | Choice | Why this tool for this data |
 | --- | --- | --- |
 | Cloud + IaC | Azure, Terraform (azurerm + databricks) | Common in German enterprises; whole platform rebuilt and destroyed with one command |
-| Operational DB | Azure Database for PostgreSQL Flexible Server | Claims live in an OLTP database; real CDC source, as in most German companies |
+| Operational DB | PostgreSQL in Docker (on-prem simulation); Azure PostgreSQL module kept behind a flag | Claims live in an OLTP database; real CDC source. Azure PG blocked for student offer in region (ADR-0003) |
 | Batch ingestion | Azure Functions (Python) → ADLS Gen2 raw | Pay per run; raw kept unchanged for replay |
 | Streaming | Event Hubs Standard (Kafka API) + Schema Registry | Live change events need ordering per train and a shared schema |
 | Lakehouse | Azure Databricks Premium, serverless, Unity Catalog | Reads ADLS natively via Access Connector; governance, lineage, masks |
