@@ -1,0 +1,25 @@
+# RailPulse DE transformations: bronze (Auto Loader) -> silver (3NF) -> gold (star).
+# Design: docs/data-model.md and ADR-0008; silver choices: ADR-0009.
+name: railpulse
+version: "0.9.0"
+config-version: 2
+profile: railpulse
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false  # no telemetry from this project
+
+models:
+  railpulse:
+    +file_format: delta
+    staging:
+      # thin typed views over bronze: rename, cast, normalise keys; no business logic
+      +schema: silver
+      +materialized: view
+    silver:
+      +schema: silver
+      +materialized: table

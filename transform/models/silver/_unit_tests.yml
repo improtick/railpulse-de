@@ -1,0 +1,131 @@
+version: 2
+
+# dbt unit tests: fixed inputs, expected outputs, run on the warehouse before the models build.
+unit_tests:
+  - name: history_berlin_wall_clock_becomes_utc_in_winter_and_summer
+    description: >
+      piebro times are Berlin wall clock. 10:30 in December (CET) is 09:30 UTC, in July
+      (CEST) 08:30 UTC. One stop row gives one arrival and one departure; the EVA loses its
+      leading zero; the journey id drops the stop index.
+    model: stg_history__stop_events
+    given:
+      - input: source('bronze', 'history_stops')
+        rows:
+          - id: "-5551-2512141010-3"
+            eva: "08000105"
+            train_type: ICE
+            train_number: "571"
+            arrival_planned_time: 1765708200000000000  # 2025-12-14 10:30 Berlin
+            arrival_change_time: 1765708500000000000   # 10:35
+            arrival_is_canceled: false
+            departure_planned_time: 1765708320000000000  # 10:32
+            departure_change_time: 1765708620000000000   # 10:37
+            departure_is_canceled: false
+          - id: "-7772-2507011000-1"
+            eva: "8000105"
+            train_type: RE
+            train_number: "4711"
+            departure_planned_time: 1751365800000000000  # 2025-07-01 10:30 Berlin
+            departure_change_time: 1751366040000000000   # 10:34
+            departure_is_canceled: true
+    expect:
+      rows:
+        - {journey_id: "-5551-2512141010", eva: "8000105", kind: arrival, planned_utc: "2025-12-14 09:30:00", effective_utc: "2025-12-14 09:35:00", is_cancelled: false, journey_start_date: "2025-12-14"}
+        - {journey_id: "-5551-2512141010", eva: "8000105", kind: departure, planned_utc: "2025-12-14 09:32:00", effective_utc: "2025-12-14 09:37:00", is_cancelled: false, journey_start_date: "2025-12-14"}
+        - {journey_id: "-7772-2507011000", eva: "8000105", kind: departure, planned_utc: "2025-07-01 08:30:00", effective_utc: "2025-07-01 08:34:00", is_cancelled: true, journey_start_date: "2025-07-01"}
+
+  - name: stop_event_keeps_latest_version_and_skips_old_loads
+    description: >
+      Two polls of the same arrival: the later one (REAL, 7 min late) wins and first_seen
+      keeps the first poll. A row loaded before the look-back window is not read again.
+    model: stop_event
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this  # sql format: works before the table exists (first build, CI)
+        format: sql
+        rows: |
+          select 'live' as source, timestamp'2026-12-15 12:00:00' as _ingested_ts
+      - input: ref('stg_openboards__events')
+        rows:
+          - {journey_id: J1, eva: "8000105", kind: arrival, planned_utc: "2026-12-15 12:00:00", effective_utc: "2026-12-15 12:05:00", time_type: PREVIEW, is_cancelled: false, observed_utc: "2026-12-15 11:52:00", _ingested_ts: "2026-12-15 12:05:00"}
+          - {journey_id: J1, eva: "8000105", kind: arrival, planned_utc: "2026-12-15 12:00:00", effective_utc: "2026-12-15 12:07:00", time_type: REAL, is_cancelled: false, observed_utc: "2026-12-15 12:08:00", _ingested_ts: "2026-12-15 12:10:00"}
+          - {journey_id: J2, eva: "8000105", kind: arrival, planned_utc: "2026-12-15 07:00:00", effective_utc: "2026-12-15 07:00:00", time_type: REAL, is_cancelled: false, observed_utc: "2026-12-15 07:02:00", _ingested_ts: "2026-12-15 08:00:00"}
+      - input: ref('stg_history__stop_events')
+        rows: []
+    expect:
+      rows:
+        - {journey_id: J1, eva: "8000105", kind: arrival, actual_utc: "2026-12-15 12:07:00", time_type: REAL, delay_min: 7.0, first_seen_utc: "2026-12-15 11:52:00", last_seen_utc: "2026-12-15 12:08:00", source: live}
+
+  - name: journey_service_day_is_the_berlin_date
+    description: A train that starts at 23:30 UTC on 14 Dec starts at 00:30 on 15 Dec in Berlin.
+    model: journey
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_openboards__events')
+        rows:
+          - {journey_id: J1, journey_start_utc: "2026-12-14 23:30:00", planned_utc: "2026-12-15 00:10:00", category: RE, observed_utc: "2026-12-14 23:40:00", _ingested_ts: "2026-12-14 23:45:00"}
+      - input: ref('stg_history__stop_events')
+        rows: []
+    expect:
+      rows:
+        - {journey_id: J1, service_date: "2026-12-15", category: RE, source: live}
+
+  - name: claim_status_changes_include_withdrawal
+    description: >
+      Claim 1 moves submitted -> approved -> paid (an update without a status change is
+      dropped); claim 2 is withdrawn (a delete at the source).
+    model: claim_status_change
+    given:
+      - input: ref('stg_claims__claims')
+        rows:
+          - {change_id: 1, op: I, claim_id: 1, status: submitted, changed_utc: "2026-12-15 08:00:00"}
+          - {change_id: 2, op: U, claim_id: 1, status: submitted, changed_utc: "2026-12-15 08:01:00"}
+          - {change_id: 3, op: U, claim_id: 1, status: approved, changed_utc: "2026-12-15 09:00:00"}
+          - {change_id: 4, op: U, claim_id: 1, status: paid, changed_utc: "2026-12-15 10:00:00"}
+          - {change_id: 5, op: I, claim_id: 2, status: submitted, changed_utc: "2026-12-15 08:30:00"}
+          - {change_id: 6, op: D, claim_id: 2, status: submitted, changed_utc: "2026-12-15 08:45:00"}
+    expect:
+      rows:
+        - {change_id: 1, claim_id: 1, status: submitted}
+        - {change_id: 3, claim_id: 1, status: approved}
+        - {change_id: 4, claim_id: 1, status: paid}
+        - {change_id: 5, claim_id: 2, status: submitted}
+        - {change_id: 6, claim_id: 2, status: withdrawn}
+
+  - name: claim_keeps_withdrawn_claims_flagged
+    model: claim
+    given:
+      - input: ref('stg_claims__claims')
+        rows:
+          - {change_id: 1, op: I, claim_id: 1, status: submitted}
+          - {change_id: 4, op: U, claim_id: 1, status: paid}
+          - {change_id: 5, op: I, claim_id: 2, status: submitted}
+          - {change_id: 6, op: D, claim_id: 2, status: submitted}
+    expect:
+      rows:
+        - {claim_id: 1, status: paid, is_withdrawn: false}
+        - {claim_id: 2, status: submitted, is_withdrawn: true}
+
+  - name: customer_keeps_postcode_area_and_drops_deleted
+    description: Only the postcode area survives; a customer deleted at the source leaves silver.
+    model: customer
+    given:
+      - input: ref('stg_claims__customers')
+        format: sql
+        rows: |
+          select 1 as change_id, 'I' as op, cast(null as timestamp) as changed_utc,
+                 cast(10 as bigint) as customer_id, 'a@example.com' as email,
+                 'DE00 0000' as iban, '20717' as postcode,
+                 cast(null as timestamp) as created_utc, cast(null as timestamp) as updated_utc,
+                 cast(null as timestamp) as _ingested_ts
+          union all
+          select 2, 'I', null, cast(11 as bigint), 'b@example.com', 'DE11', '80331', null, null, null
+          union all
+          select 3, 'D', null, cast(11 as bigint), 'b@example.com', 'DE11', '80331', null, null, null
+    expect:
+      rows:
+        - {customer_id: 10, postcode_area: "20"}
