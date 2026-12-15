@@ -33,3 +33,4 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-15 | Board load failed: `STAR_EXPAND_NON_STRUCT_TYPE` on `meta` | Auto Loader's default `inferColumnTypes=false` makes every JSON object a string; boards now infer types, others keep text + hints | ADR-0007 |
 | 2026-12-15 | Error column kept only the start of long errors | Root cause sits at the end; `_short()` keeps head 800 + tail 3000 chars | loader.py |
 | 2026-12-15 | First bronze run: 44.9M rows, 9 sources, 0 quarantined; reconciliation gap -20 = one slot still landing | Per-slot reconciliation shows where counts differ, not only by how much | ADR-0007 |
+| 2026-12-15 | Data model designed from the real bronze columns (126 columns, claims samples) | Silver 3NF, gold star: 5 facts (transaction, periodic, accumulating snapshot), 7 conformed dimensions, SCD2 for station and customer | ADR-0008 |

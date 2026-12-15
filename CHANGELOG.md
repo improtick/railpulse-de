@@ -55,3 +55,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - Freshness check (OpenBoards and Event Hubs 15 min, daily sources 26 h) that fails the job and emails.
 - Scheduled bronze job every 6 hours (serverless standard mode) that also runs the Event Hubs stream job; `make bronze-files`, `make bronze-reset`.
 - History Parquet read with pyarrow (`mapInArrow`) because Databricks refuses nanosecond timestamps; local Spark + Delta tests; ADR-0007.
+
+## [0.8.0] - 2026-12-15
+### Added
+- Data model (`docs/data-model.md`): conceptual, logical (silver, 3NF) and physical (gold, star schema) ERDs in Mermaid, built from the real bronze columns.
+- Kimball bus matrix, grain and fact type per fact (transaction, periodic snapshot, accumulating snapshot), additivity of every measure, SCD type per dimension, role-playing dimensions, unknown members (-1/-2), late data and backfill rules.
+- ADR-0008 (3NF silver, star schema gold, alternatives incl. Data Vault and One Big Table) and a German glossary (`docs/glossary.md`).
