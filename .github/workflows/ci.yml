@@ -12,9 +12,12 @@ on:
 permissions:
   contents: read
 
+# One group per pull request and one per pushed branch. A merge starts a push run on main
+# and a "closed" run for the pull request at the same moment; they must not cancel each
+# other. Only a newer commit on the same pull request cancels the older check.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   python:

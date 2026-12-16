@@ -16,7 +16,7 @@ resources:
         - task_key: bronze
           spark_python_task:
             python_file: ../pipelines/bronze_train_events.py
-            parameters: ["--catalog", "${var.catalog}", "--fqdn", "${var.eventhub_fqdn}"]
+            parameters: ["--catalog", "${var.catalog}", "--fqdn", "${var.eventhub_fqdn}", "--group", "${var.eventhub_group}"]
           environment_key: default
       environments:
         - environment_key: default

@@ -21,6 +21,9 @@ variables:
     description: Event Hubs namespace host name (make sets BUNDLE_VAR_eventhub_fqdn)
   alert_email:
     description: Gets job failure emails (make sets BUNDLE_VAR_alert_email from .env)
+  eventhub_group:
+    description: Kafka consumer group of the stream; one per target, because two Spark queries with one group id read only part of the data each
+    default: databricks-bronze
   cicd_application_id:
     description: Application id of the rpde-cicd service principal, prod runs as it (CD sets BUNDLE_VAR_cicd_application_id)
     default: ""
@@ -31,20 +34,19 @@ targets:
     default: true
 
   # Deployed only by CD on merge to main (ADR-0013). Runs as the CI/CD service principal,
-  # not as a person, and runs on demand: every schedule paused to save credit.
+  # not as a person. Batch runs on demand (schedules paused to save credit); only the daily
+  # train-events run stays on, because Event Hubs keeps events for one day.
   prod:
     mode: production
+    workspace:
+      root_path: /Workspace/Users/${var.cicd_application_id}/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: rpde_prod
+      eventhub_group: databricks-bronze-prod
     run_as:
       service_principal_name: ${var.cicd_application_id}
     permissions:  # the identity that deploys and runs prod also manages its jobs
       - level: CAN_MANAGE
         service_principal_name: ${var.cicd_application_id}
     presets:
-      trigger_pause_status: PAUSED
-    resources:
-      jobs:
-        bronze_train_events:
-          schedule:
-            pause_status: PAUSED  # the job sets UNPAUSED itself, which presets do not override
+      trigger_pause_status: PAUSED  # bronze_train_events sets UNPAUSED itself, which wins
