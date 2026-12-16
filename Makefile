@@ -222,6 +222,7 @@ dbt-ci:  ## CI data check: sample day of bronze, full build in ci_* schemas (DBT
 
 dbt-ci-clean:  ## Drop the rpde_dev.<DBT_CI_SCHEMA>_* schemas of a CI build
 	@export DATABRICKS_AUTH_TYPE=pat DBT_CI_SCHEMA=$(DBT_CI_SCHEMA) DBT_DATABRICKS_TOKEN="$(CI_TOKEN)"; \
+	  $(DBT) deps $(DBT_ARGS) && \
 	  $(DBT) run-operation drop_ci_schemas $(DBT_ARGS) --target ci
 
 bundle-validate:  ## Check the bundle for dev and prod without deploying (prod runs as rpde-cicd)
