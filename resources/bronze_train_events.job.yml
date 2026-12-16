@@ -9,7 +9,7 @@ resources:
       queue:
         enabled: true  # a start during a running run waits, it is not skipped
       schedule:
-        quartz_cron_expression: "0 0 12 * * ?"
+        quartz_cron_expression: "0 0 19 * * ?"
         timezone_id: UTC
         pause_status: UNPAUSED  # development mode pauses schedules unless set here
       tasks:
