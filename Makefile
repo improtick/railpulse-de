@@ -11,7 +11,7 @@ export
         claims-up claims-down claims-psql claims-simulate claims-extract \
         bundle-deploy stream-bronze stream-replay test-spark bronze-files bronze-reset \
         dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh \
-        dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report
+        dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report dbt-show
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -195,6 +195,10 @@ dbt-backfill:  ## Reload past service days into gold, e.g. make dbt-backfill FRO
 	@test -n "$(FROM)" || { echo "Usage: make dbt-backfill FROM=2026-10-01 [TO=2026-10-07]"; exit 1; }
 	$(DBT) build $(DBT_ARGS) --select fct_stop_event+ \
 	  --vars '{backfill_from: "$(FROM)", backfill_to: "$(or $(TO),$(FROM))"}'
+
+dbt-show:  ## Run one analysis and print its result, e.g. make dbt-show NAME=bad_day_streaks
+	@test -n "$(NAME)" || { echo "Usage: make dbt-show NAME=bad_day_streaks [LIMIT=20]"; exit 1; }
+	$(DBT) show $(DBT_ARGS) --select $(NAME) --limit $(or $(LIMIT),20)
 
 dbt-elementary:  ## Create Elementary's tables once (test results, run history)
 	$(DBT) run $(DBT_ARGS) --select elementary

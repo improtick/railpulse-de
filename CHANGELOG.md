@@ -82,3 +82,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - `make dbt-gold`, `dbt-build`, `dbt-backfill`, `dbt-elementary`, `dbt-report`; ADR-0010; data model updated.
 ### Fixed
 - Incremental models re-read the whole one-batch history (81.8M rows) on every run: the window was anchored on the newest `_ingested_ts` per source. It is now anchored on each model's own last run (`_loaded_utc`, macro `since_last_run`).
+
+## [0.11.0] - 2026-12-16
+### Added
+- Six dbt analyses in `transform/analyses/`: severe-delay Pareto, delay gained along the route, bad-day streaks (gaps and islands), disruption episodes (sessionisation), week-over-week punctuality, weather impact.
+- `make dbt-show NAME=<analysis>` to run one analysis and print its result.
+- Performance lab on Databricks: liquid clustering with key filters (7.4x less data read), broadcast vs shuffle join (2.5x faster), skew check, time travel and RESTORE.
+- `docs/analyses.md`, `docs/performance.md`, ADR-0011.
+### Fixed
+- DIVIDE_BY_ZERO in the analyses under ANSI mode: every division uses `try_divide`.
