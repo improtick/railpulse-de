@@ -5,7 +5,7 @@ Local Airflow 3 (Astro CLI, Docker) in `orchestration/`. Decisions: [ADR-0012](a
 ```mermaid
 flowchart LR
   subgraph ingest["rpde_ingest · 02/08/14/20 UTC"]
-    S[claims_simulate] --> E[claims_extract] --> B[bronze_files<br/>Databricks job, deferrable]
+    S[claims_simulate] --> RT[claims_retention<br/>GDPR, 3 years] --> E[claims_extract] --> B[bronze_files<br/>Databricks job, deferrable]
   end
   subgraph daily["rpde_daily · 04:00 Berlin, one service day"]
     R[bronze_ready<br/>sensor, reschedule] --> D[dbt: one task per model<br/>Cosmos, pool databricks_sql] --> P[publish_gold]
@@ -33,6 +33,7 @@ flowchart LR
 | Changed a DAG file | Nothing: Airflow re-parses `dags/` within a minute |
 | Changed dbt models or railpulse code | `make airflow-restart` (rebuilds the image) |
 | Slack: SAS or token expired (403 from storage, 401/403 from Databricks) | Renew the token if needed, then `make airflow-env` and `make airflow-restart` |
+| `claims_retention` failed | Read the task log: a customer id it could not erase. Fix, then clear the task (GDPR: [governance.md](governance.md)) |
 | `claims_*` failed | `make claims-up`, then clear the failed task in the UI (Grid → task → Clear) |
 | A dbt model failed | Fix it, `make airflow-restart`, then clear that task: its downstream tasks run after it |
 | Rebuild past service days | `make airflow-backfill FROM=2026-12-10 TO=2026-12-12` (runs one day at a time). Only days that reached bronze can be rebuilt; a day the stream missed stays empty and the gate marks it red |

@@ -1,0 +1,36 @@
+# GDPR (ADR-0014): carry out erasure requests in this environment's catalog, delete
+# quarantine rows older than 30 days, then purge deleted rows from the files and vacuum.
+# Daily in dev and prod, after the train-events run; `make gdpr-run` starts it at once.
+resources:
+  jobs:
+    gdpr:
+      name: rpde-gdpr
+      max_concurrent_runs: 1  # two runs would carry out the same request twice
+      queue:
+        enabled: true
+      performance_target: STANDARD  # a few SQL statements; start-up time does not matter
+      timeout_seconds: 3600
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      schedule:
+        quartz_cron_expression: "0 30 19 * * ?"  # 19:30 UTC, after bronze-train-events
+        timezone_id: UTC
+        pause_status: UNPAUSED  # erasure must not wait for a deploy (Art. 12(3): one month)
+      tasks:
+        - task_key: erase
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../pipelines/gdpr.py
+            parameters: ["--catalog", "${var.catalog}", "--run-id", "{{job.run_id}}"]
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl
+      tags:
+        project: railpulse-de
+        layer: governance

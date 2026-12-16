@@ -13,7 +13,8 @@ export
         dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh \
         dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report dbt-show \
         airflow-env airflow-build airflow-start airflow-restart airflow-stop airflow-test \
-        airflow-backfill dbt-ci dbt-ci-clean bundle-validate prod-deploy prod-bronze dbt-prod
+        airflow-backfill dbt-ci dbt-ci-clean bundle-validate prod-deploy prod-bronze dbt-prod \
+        dbt-governance gdpr-erase gdpr-retention gdpr-run
 
 # CI/CD (ADR-0013): dbt-ci builds one sample day of dev bronze into rpde_dev.<DBT_CI_SCHEMA>_*;
 # CI passes its own token, locally your az login gets a short-lived one (2ff814a6-... is the
@@ -162,6 +163,18 @@ claims-simulate:  ## New claims from the last HOURS of landed arrivals, then mov
 claims-extract:  ## CDC: land new change-table rows in raw (high-water mark = last landed file)
 	uv run python -m railpulse.claims extract
 
+# GDPR (ADR-0014). Erasure starts on the laptop (claims database + raw files); the rpde-gdpr
+# job then erases bronze, silver and gold in each catalog (daily, or now with gdpr-run).
+gdpr-erase:  ## Right to erasure for one customer, e.g. make gdpr-erase CUSTOMER_ID=42
+	@test -n "$(CUSTOMER_ID)" || { echo "Usage: make gdpr-erase CUSTOMER_ID=42"; exit 1; }
+	uv run python -m railpulse.gdpr erase --customer-id $(CUSTOMER_ID)
+
+gdpr-retention:  ## Erase customers with no activity for 3 years (Airflow runs it); DRY_RUN=1 only lists them
+	uv run python -m railpulse.gdpr retention $(if $(DRY_RUN),--dry-run)
+
+gdpr-run:  ## Carry out pending erasure requests in the RPDE_ENV catalog now, then purge and vacuum
+	databricks bundle run -t $(RPDE_ENV) gdpr
+
 bundle-deploy:  ## Build the wheel and deploy the Databricks jobs (dev target)
 	databricks bundle deploy -t $(RPDE_ENV)
 
@@ -214,6 +227,9 @@ dbt-show:  ## Run one analysis and print its result, e.g. make dbt-show NAME=bad
 dbt-elementary:  ## Create Elementary's tables once (test results, run history)
 	$(DBT) run $(DBT_ARGS) --select elementary
 
+dbt-governance:  ## Create the mask and row-filter functions and set the bronze policies (ADR-0014)
+	$(DBT) run-operation apply_governance $(DBT_ARGS)
+
 dbt-report:  ## Elementary data quality report (HTML in edr_target/, opens in the browser)
 	uv run --project transform edr report --project-dir transform --profiles-dir transform \
 	  --profile-target $(RPDE_ENV)
@@ -243,9 +259,10 @@ prod-deploy:  ## CD: deploy the bundle to the prod target (needs BUNDLE_VAR_cicd
 prod-bronze:  ## CD: run the prod bronze job (all new raw files and events) and wait for it
 	databricks bundle run -t prod bronze_files
 
-dbt-prod:  ## CD: dbt build on rpde_prod: seeds, snapshot, models and every test
+dbt-prod:  ## CD: governance policies, then dbt build on rpde_prod: seeds, snapshot, models, tests
 	@export DATABRICKS_AUTH_TYPE=pat DBT_DATABRICKS_TOKEN="$(CI_TOKEN)"; \
 	  $(DBT) deps $(DBT_ARGS) && \
+	  $(DBT) run-operation apply_governance $(DBT_ARGS) --target prod && \
 	  $(DBT) build $(DBT_ARGS) --target prod
 
 # Local Airflow (Astro CLI + Docker) in orchestration/. The image gets dbt, the railpulse

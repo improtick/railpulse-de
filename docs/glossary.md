@@ -27,3 +27,11 @@ Column-level descriptions live in the dbt docs (Segments 09 and 10).
 | Entschädigung | Compensation | The EUR amount paid on a claim | `compensation_eur` |
 | Bundesland | Federal state | State of a DWD weather station | `dim_weather_station.state` |
 | Stundenwerte | Hourly values | DWD's hourly observations (temperature, precipitation) | `fct_weather_hourly` |
+| Datenschutz-Grundverordnung (DSGVO) | GDPR | EU data protection law; the rules this platform follows | `docs/governance.md` |
+| Recht auf Löschung | Right to erasure | A person can ask for their data to be deleted (Art. 17) | `make gdpr-erase`, job `rpde-gdpr` |
+| Löschkonzept | Deletion concept | Which data is kept how long and deleted by what | `docs/governance.md` |
+| Verzeichnis von Verarbeitungstätigkeiten (VVT) | Record of processing activities | Required list of every processing of personal data (Art. 30) | `docs/governance.md` |
+| Technische und organisatorische Maßnahmen (TOMs) | Technical and organisational measures | Security measures for personal data (Art. 32) | `docs/governance.md` |
+| Pseudonymisierung | Pseudonymisation | Replacing identifiers with salted hashes; still personal data under GDPR | `customer_hash`, `iban_hash` |
+| Anonymisierung | Anonymisation | Removing the link to a person for good; what erasure does to a customer row | `customer-<id>@erased.invalid` |
+| Verjährungsfrist | Limitation period | 3 years for claims (§195 BGB); basis of the retention rule | `RETENTION_YEARS` |

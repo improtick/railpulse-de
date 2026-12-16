@@ -186,11 +186,16 @@ models:
         constraints: [{type: not_null}]
         data_tests: [unique]
       - name: customer_hash
-        description: Salted SHA-256 of the customer id (salt in the secret scope).
+        description: >
+          Salted SHA-256 of the customer id (salt in the secret scope). Masked (***) outside
+          rpde_claims_restricted (macros/governance.sql); analysts count customers with
+          customer_sk.
         data_type: string
         constraints: [{type: not_null}]
       - name: iban_hash
-        description: Salted SHA-256 of the payout IBAN; a change opens a new version.
+        description: >
+          Salted SHA-256 of the payout IBAN; a change opens a new version. Masked (***)
+          outside rpde_claims_restricted.
         data_type: string
       - name: postcode_area
         description: First two digits of the postcode (Leitregion).

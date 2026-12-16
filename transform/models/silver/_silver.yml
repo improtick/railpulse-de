@@ -209,9 +209,13 @@ models:
         description: Salted SHA-256 of the customer id; the key gold and analysts use.
         data_tests: [unique, not_null]
       - name: email_hash
-        description: Salted SHA-256 of the trimmed, lower-case e-mail.
+        description: >
+          Salted SHA-256 of the trimmed, lower-case e-mail. not_null also stops a run whose
+          identity is outside rpde_claims_restricted: it would read masked rows (ADR-0014).
+        data_tests: [not_null]
       - name: iban_hash
         description: Salted SHA-256 of the IBAN without spaces; a change marks a new payout account.
+        data_tests: [not_null]
       - name: postcode_area
         description: First two digits of the postcode (Leitregion).
       - name: created_utc
