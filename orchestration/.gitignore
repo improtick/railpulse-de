@@ -1,0 +1,2 @@
+# The repository's root .gitignore covers this project (.env, caches, include/build/).
+# airflow_settings.yaml is committed on purpose: it holds only pools, no secrets.

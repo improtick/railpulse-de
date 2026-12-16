@@ -91,3 +91,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - `docs/analyses.md`, `docs/performance.md`, ADR-0011.
 ### Fixed
 - DIVIDE_BY_ZERO in the analyses under ANSI mode: every division uses `try_divide`.
+
+## [0.12.0] - 2026-12-16
+### Added
+- Local Airflow 3.3 (Astro Runtime 3.3-13, Python 3.12) in `orchestration/` with three DAGs linked by assets: `rpde_ingest` (claims CDC + bronze job, deferrable), `rpde_daily` (dbt per model via Cosmos, interval timetable keyed on the Berlin service day, 3-hour deadline alert), `rpde_quality` (mapped gold checks, `ops.pipeline_runs`, Slack summary, Elementary alerts).
+- `make airflow-env|build|start|restart|stop|test|backfill`; `orchestration/.env` written by `railpulse.orchestration.env_file` (PAT + 6-day user delegation SAS, never printed).
+- DAG integrity tests (14) that need no metadata database; ADR-0012 and `docs/orchestration.md` (diagram, runbook).
+### Changed
+- Databricks `bronze-files` job has no schedule (Airflow starts it); `bronze-train-events` keeps a daily safety schedule; both queue instead of skipping.
+- `make help` lists target names correctly when `.env` exists.
+### Fixed
+- Multi-model dbt tests ran inside one model's build and compared new silver with old gold: they now run after all their models.
+- `make airflow-backfill` works around the Airflow 3.3.2 deadline bug on clear and shows Airflow's own errors.

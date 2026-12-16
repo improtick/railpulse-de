@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Protocol
 
-from azure.core.credentials import TokenCredential
+from azure.core.credentials import AzureSasCredential, TokenCredential
 from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobServiceClient
 
@@ -35,9 +35,11 @@ class RawStore(Protocol):
 
 
 class BlobRawStore:
-    """ADLS Gen2 container, reached with the Function's managed identity (no keys)."""
+    """ADLS Gen2 container, reached with an Entra identity or a user delegation SAS (no keys)."""
 
-    def __init__(self, account: str, container: str, credential: TokenCredential) -> None:
+    def __init__(
+        self, account: str, container: str, credential: TokenCredential | AzureSasCredential
+    ) -> None:
         """Connect to ``https://{account}.blob.core.windows.net/{container}``."""
         service = BlobServiceClient(f"https://{account}.blob.core.windows.net", credential)
         self._container = service.get_container_client(container)

@@ -38,10 +38,12 @@ edr_target/
 # --- databricks bundles ---
 .databricks/
 
-# --- airflow / astro ---
-orchestration/.astro/
-orchestration/airflow_settings.yaml
+# --- airflow / astro (orchestration/.env is covered by .env above) ---
+orchestration/include/build/
 orchestration/logs/
+orchestration/.astro/standalone/
+orchestration/.astro/worktrees/
+orchestration/.astro/*.local.y*ml
 
 # --- azure functions ---
 .python_packages/
@@ -56,6 +58,5 @@ data/
 # --- os / editors ---
 .DS_Store
 .idea/
-*.swp.vscode/
-.vscode/
+*.swp
 .vscode/

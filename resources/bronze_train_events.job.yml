@@ -1,8 +1,17 @@
+# Event Hubs keeps train events for 1 day. Airflow runs this job inside bronze_files every
+# 6 hours, but Airflow lives on a laptop that may be off, so this daily schedule is the
+# safety net that never lets an event expire unread.
 resources:
   jobs:
     bronze_train_events:
       name: rpde-bronze-train-events
       max_concurrent_runs: 1  # two runs on the same checkpoints would conflict
+      queue:
+        enabled: true  # a start during a running run waits, it is not skipped
+      schedule:
+        quartz_cron_expression: "0 0 12 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED  # development mode pauses schedules unless set here
       tasks:
         - task_key: bronze
           spark_python_task:

@@ -1,0 +1,12 @@
+# Local Airflow joins the network of the claims database (docker/claims/compose.yaml), so
+# the claims tasks reach Postgres as db:5432. The database still publishes no port beyond
+# the laptop. Start it first with `make claims-up`.
+services:
+  scheduler:  # LocalExecutor: tasks run in the scheduler container
+    networks:
+      - claims
+
+networks:
+  claims:
+    name: railpulse-claims_default
+    external: true

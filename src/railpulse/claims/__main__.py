@@ -1,7 +1,8 @@
 """Laptop entry point: ``python -m railpulse.claims simulate|extract``.
 
-Runs on the laptop next to the "on-prem" database and writes to raw as the
-signed-in Azure CLI user (``az login``), so no keys are stored anywhere.
+Runs next to the "on-prem" database and writes to raw as the signed-in Azure CLI user
+(``az login``). Inside local Airflow there is no ``az``: there it uses the short-lived
+user delegation SAS from RAW_SAS_TOKEN (``make airflow-env``). Account keys stay disabled.
 """
 
 from __future__ import annotations
@@ -13,11 +14,18 @@ import os
 from dataclasses import asdict
 
 import psycopg
+from azure.core.credentials import AzureSasCredential, TokenCredential
 from azure.identity import AzureCliCredential
 
 from railpulse.claims import extract, simulate
 from railpulse.claims.db import conninfo
 from railpulse.ingest.store import BlobRawStore
+
+
+def raw_credential() -> TokenCredential | AzureSasCredential:
+    """The SAS when Airflow provides one, otherwise your Azure CLI login."""
+    sas = os.environ.get("RAW_SAS_TOKEN", "").strip()
+    return AzureSasCredential(sas) if sas else AzureCliCredential()
 
 
 def main() -> None:
@@ -33,7 +41,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     logging.getLogger("azure").setLevel(logging.WARNING)
     # autocommit: each `with conn.transaction()` is a real transaction, so the CDC lock is short
-    store = BlobRawStore(os.environ["LAKE_ACCOUNT"], "raw", AzureCliCredential())
+    store = BlobRawStore(os.environ["LAKE_ACCOUNT"], "raw", raw_credential())
 
     if args.cmd == "simulate":
         with psycopg.connect(conninfo("owner"), autocommit=True) as conn:
