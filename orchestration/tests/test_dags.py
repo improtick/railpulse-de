@@ -85,6 +85,12 @@ def test_assets_connect_the_dags(dagbag: DagBag) -> None:
     assert "rpde_quality" in {d for d in dagbag.dag_ids}
 
 
+def test_retention_runs_before_the_claims_extract(dagbag: DagBag) -> None:
+    dag = dagbag.dags["rpde_ingest"]
+    assert dag.get_task("claims_retention").downstream_task_ids == {"claims_extract"}
+    assert "claims_simulate" in dag.get_task("claims_retention").upstream_task_ids
+
+
 def test_quality_maps_over_every_check(dagbag: DagBag) -> None:
     dag = dagbag.dags["rpde_quality"]
     assert dag.get_task("count_rows").pool == DATABRICKS_POOL

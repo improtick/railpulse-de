@@ -59,6 +59,9 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-16 | Seg 13: person could not read `rpde_prod.ops.pipeline_runs` | Prod tables are owned by the service principal | Read the job run output via the Run URL; read roles in Seg 14 |
 | 2026-12-16 | Seg 13: `ci` on main cancelled after 1 s at merge | Push run and PR-closed run shared one concurrency group | Group per pull request and event; cancel only PR runs |
 | 2026-12-16 | Seg 13: audit found dev and prod streams on one Kafka group id | Spark: concurrent queries with one group id each read part of the data | `eventhub_group` per bundle target |
-| 2026-12-16 | Seg 13: prod stream paused, Event Hubs keeps 1 day | Prod schedules paused to save credit | `bronze-train-events` daily in prod too (18:00 UTC) |
+| 2026-12-16 | Seg 13: prod stream paused, Event Hubs keeps 1 day | Prod schedules paused to save credit | `bronze-train-events` daily in prod too (19:00 UTC) |
 | 2026-12-16 | Seg 13: Dependabot High, pyarrow 22.0.0 | CVE-2026-25087 (not reachable from Python, still patched) | pyarrow 23.0.1 |
 | 2026-12-16 | Seg 13 results | PR checks about 6 min; `dbt-ci` PASS=180 WARN=2; prod `dbt-prod` PASS=179 WARN=3, same warnings and unknown-station share as dev; deploy 19 min 14 s | ADR-0013 |
+| 2026-12-17 | Seg 14: gold `dim_customer` showed hashes to a non-member | dbt-databricks applies the `column_mask` config only with `use_materialization_v2`; the default materialization ignores it silently | `apply_governance` macro sets every mask itself; checked in `information_schema.column_masks` |
+| 2026-12-17 | Seg 14: erasure demo, bronze showed 0 customer rows, not 1 | The anonymised change row was in raw but not yet loaded into bronze | Expected: the next `make bronze-files` loads it; silver keeps the customer as anonymous |
+| 2026-12-17 | Seg 14 results | Erasure deleted 1 row each from gold, snapshot, silver and bronze, then purged and vacuumed; rebuild PASS=181 WARN=3 ERROR=0 | ADR-0014 |

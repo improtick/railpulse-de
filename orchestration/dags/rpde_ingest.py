@@ -1,8 +1,9 @@
 """Every 6 hours: claims from the "on-prem" database into raw, then raw into bronze.
 
 1. ``claims_simulate`` writes new claims for real delays of the last hours (Segment 05).
-2. ``claims_extract`` lands the new CDC change rows in raw (high-water mark = last file).
-3. ``bronze_files`` runs the Databricks bronze job (Auto Loader + Event Hubs stream) and
+2. ``claims_retention`` erases customers past the retention period (GDPR, Segment 14).
+3. ``claims_extract`` lands the new CDC change rows in raw (high-water mark = last file).
+4. ``bronze_files`` runs the Databricks bronze job (Auto Loader + Event Hubs stream) and
    waits for it in the triggerer (deferrable), then emits the bronze asset event that
    the daily run waits for.
 
@@ -61,6 +62,12 @@ def rpde_ingest() -> None:
         execution_timeout=timedelta(minutes=15),
         on_failure_callback=slack_alert(TASK_FAILURE_TEXT),
     )
+    retention = BashOperator(
+        task_id="claims_retention",
+        bash_command=f"{RAILPULSE_PYTHON} -m railpulse.gdpr retention",
+        execution_timeout=timedelta(minutes=15),
+        on_failure_callback=slack_alert(TASK_FAILURE_TEXT),
+    )
     extract = BashOperator(
         task_id="claims_extract",
         bash_command=f"{RAILPULSE_PYTHON} -m railpulse.claims extract",
@@ -76,7 +83,7 @@ def rpde_ingest() -> None:
         execution_timeout=timedelta(hours=2),
         outlets=[BRONZE],
     )
-    simulate >> extract >> bronze
+    simulate >> retention >> extract >> bronze
 
 
 rpde_ingest()

@@ -112,9 +112,19 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - CD on merge to `main` (`cd.yml`): bundle deploy to the `prod` target (production mode, runs as `rpde-cicd`), prod bronze job, `dbt build --target prod`; `make prod-deploy|prod-bronze|dbt-prod`; GitHub environment `prod`.
 - ADR-0013 and `docs/cicd.md` (runbook).
 ### Changed
-- Prod batch runs on demand (schedules paused); `bronze-train-events` runs daily at 18:00 UTC in dev and prod (was 12:00).
+- Prod batch runs on demand (schedules paused); `bronze-train-events` runs daily at 19:00 UTC in dev and prod (was 12:00).
 - Each bundle target reads Event Hubs with its own Kafka consumer group.
 - `openboards` bronze task retries 3 times (a first load meets every past schema change).
 - pyarrow 23.0.1 in the `spark` group (CVE-2026-25087).
 ### Fixed
 - CI on `main` was cancelled by the pull-request-closed run of the same merge (concurrency group per event and pull request).
+
+## [0.14.0] - 2026-12-17
+### Added
+- Access roles as account groups with Terraform grants (`infra/databricks/access.tf`): `rpde_engineers` read every layer, `rpde_analysts` read prod gold, `rpde_claims_restricted` sees personal data; `governance` schema per catalog.
+- Column masks on `bronze.claims_changes.row_data` and `gold.dim_customer` hashes, row filter on `bronze.quarantine` (`make dbt-governance`; CD applies them before every prod build); `not_null` guards on silver customer hashes.
+- Right to erasure end to end: `railpulse.gdpr` (anonymise the source, scrub raw CDC files, request file), job `rpde-gdpr` (delete from gold, silver, bronze and quarantine, `REORG ... APPLY (PURGE)`, `VACUUM`, `ops.erasure_log`); `make gdpr-erase|gdpr-run`.
+- Retention in code: customers erased after 3 years without activity (`claims_retention` task in `rpde_ingest`, `make gdpr-retention`); quarantine rows deleted after 30 days.
+- ADR-0014, `docs/governance.md` (roles, record of processing, TOMs, Löschkonzept, erasure runbook), GDPR terms in the glossary.
+### Fixed
+- The user could not read `rpde_prod` tables owned by the CI/CD identity.
