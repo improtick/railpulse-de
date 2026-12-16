@@ -13,7 +13,7 @@ export
         dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh \
         dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report dbt-show \
         airflow-env airflow-build airflow-start airflow-restart airflow-stop airflow-test \
-        airflow-backfill dbt-ci dbt-ci-clean bundle-validate
+        airflow-backfill dbt-ci dbt-ci-clean bundle-validate dbt-ci dbt-ci-clean bundle-validate prod-deploy prod-bronze dbt-prod
 
 DBT_CI_SCHEMA ?= ci_local
 DATABRICKS_APP_ID := 2ff814a6-3304-4ab8-85cb-cd0e6f879c1d
@@ -229,6 +229,20 @@ bundle-validate:  ## Check the bundle for dev and prod without deploying (prod r
 	databricks bundle validate -t dev
 	BUNDLE_VAR_cicd_application_id=$${BUNDLE_VAR_cicd_application_id:-$$($(TF_DBX) output -raw cicd_application_id)} \
 	  databricks bundle validate -t prod
+
+# CD on merge to main (.github/workflows/cd.yml). Prod is a catalog on the shared
+# infrastructure (ADR-0003), so these name the prod target directly and leave RPDE_ENV,
+# which names the Azure resources, as it is. They run as rpde-cicd, not as you.
+prod-deploy:  ## CD: deploy the bundle to the prod target (needs BUNDLE_VAR_cicd_application_id)
+	databricks bundle deploy -t prod
+
+prod-bronze:  ## CD: run the prod bronze job (all new raw files and events) and wait for it
+	databricks bundle run -t prod bronze_files
+
+dbt-prod:  ## CD: dbt build on rpde_prod: seeds, snapshot, models and every test
+	@export DATABRICKS_AUTH_TYPE=pat DBT_DATABRICKS_TOKEN="$(CI_TOKEN)"; \
+	  $(DBT) deps $(DBT_ARGS) && \
+	  $(DBT) build $(DBT_ARGS) --target prod
 
 # Local Airflow (Astro CLI + Docker) in orchestration/. The image gets dbt, the railpulse
 # code and the dbt project from the uv lock files; orchestration/.env holds its secrets.

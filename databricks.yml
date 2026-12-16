@@ -38,6 +38,9 @@ targets:
       catalog: rpde_prod
     run_as:
       service_principal_name: ${var.cicd_application_id}
+    permissions:  # the identity that deploys and runs prod also manages its jobs
+      - level: CAN_MANAGE
+        service_principal_name: ${var.cicd_application_id}
     presets:
       trigger_pause_status: PAUSED
     resources:

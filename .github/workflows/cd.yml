@@ -1,0 +1,65 @@
+name: cd
+
+# Prod changes only through this workflow (ADR-0013): every merge to main deploys the
+# bundle to the prod target, loads new raw data into prod bronze and builds prod with dbt,
+# all as the rpde-cicd identity. Prod has no schedules (credit), so "Run workflow" on the
+# Actions tab is how to refresh prod by hand. Terraform stays manual (make infra-apply).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]  # docs-only merges change nothing in prod
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-prod
+  cancel-in-progress: false  # never stop a prod deploy halfway; the next one waits
+
+jobs:
+  deploy:
+    name: deploy-prod
+    runs-on: ubuntu-latest
+    environment: prod  # OIDC subject ...:environment:prod; the environment allows main only
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_WAREHOUSE_HTTP_PATH: ${{ vars.DATABRICKS_WAREHOUSE_HTTP_PATH }}
+      RPDE_SUFFIX: ${{ secrets.RPDE_SUFFIX }}
+      ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+      BUNDLE_VAR_cicd_application_id: ${{ vars.AZURE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - uses: databricks/setup-cli@v1.31.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: make prod-deploy
+      - run: make prod-bronze
+      # The GitHub OIDC assertion behind the first login is only valid for minutes; log in
+      # again so dbt gets a fresh token even after a long bronze run.
+      - uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - run: make dbt-prod
+      # The prod manifest: the state a future slim CI (state:modified+, --defer) compares to.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dbt-prod-target
+          path: |
+            transform/target/run_results.json
+            transform/target/manifest.json
+            transform/logs/dbt.log
+          if-no-files-found: ignore
