@@ -93,6 +93,19 @@ module "databricks_workspace" {
   tags            = local.tags
 }
 
+# GitHub Actions logs in with OIDC as this identity (ADR-0013). It needs no Azure role:
+# it only exchanges its token for one that Databricks accepts (infra/databricks grants).
+module "cicd" {
+  source            = "./modules/cicd"
+  name              = "${local.base}-cicd-id"
+  resource_group    = azurerm_resource_group.main.name
+  location          = var.location
+  tags              = local.tags
+  github_repository = var.github_repository
+  github_owner_id   = var.github_owner_id
+  github_repo_id    = var.github_repo_id
+}
+
 # Spend guard: alerts at 25/50/75 % of the credit, plus a forecast warning at 90 %.
 resource "azurerm_consumption_budget_subscription" "credit" {
   name            = "${local.base}-budget"

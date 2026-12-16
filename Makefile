@@ -13,8 +13,11 @@ export
         dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh \
         dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report dbt-show \
         airflow-env airflow-build airflow-start airflow-restart airflow-stop airflow-test \
-        airflow-backfill
+        airflow-backfill dbt-ci dbt-ci-clean bundle-validate dbt-ci dbt-ci-clean bundle-validate prod-deploy prod-bronze dbt-prod
 
+DBT_CI_SCHEMA ?= ci_local
+DATABRICKS_APP_ID := 2ff814a6-3304-4ab8-85cb-cd0e6f879c1d
+CI_TOKEN = $${DBT_DATABRICKS_TOKEN:-$$(az account get-access-token --resource $(DATABRICKS_APP_ID) --query accessToken -o tsv)}
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
 TF_AZ  := terraform -chdir=infra/azure
@@ -26,6 +29,8 @@ export TF_VAR_suffix := $(RPDE_SUFFIX)
 export TF_VAR_alert_email := $(ALERT_EMAIL)
 export TF_VAR_my_ip := $(MY_IP)
 export TF_VAR_state_storage_account := rpdetfstate$(RPDE_SUFFIX)
+export TF_VAR_github_owner_id := $(GITHUB_OWNER_ID)
+export TF_VAR_github_repo_id := $(GITHUB_REPO_ID)
 
 # Claims database ("on-prem" Postgres in Docker) and the lake account the laptop jobs write to.
 CLAIMS_COMPOSE := docker compose -f docker/claims/compose.yaml
@@ -208,6 +213,36 @@ dbt-elementary:  ## Create Elementary's tables once (test results, run history)
 dbt-report:  ## Elementary data quality report (HTML in edr_target/, opens in the browser)
 	uv run --project transform edr report --project-dir transform --profiles-dir transform \
 	  --profile-target $(RPDE_ENV)
+
+dbt-ci:  ## CI data check: sample day of bronze, full build in ci_* schemas (DBT_CI_SCHEMA=ci_local)
+	@export DATABRICKS_AUTH_TYPE=pat DBT_CI_SCHEMA=$(DBT_CI_SCHEMA) DBT_DATABRICKS_TOKEN="$(CI_TOKEN)"; \
+	  $(DBT) deps $(DBT_ARGS) && \
+	  $(DBT) run-operation ci_sample $(DBT_ARGS) --target ci && \
+	  $(DBT) build $(DBT_ARGS) --target ci
+
+dbt-ci-clean:  ## Drop the rpde_dev.<DBT_CI_SCHEMA>_* schemas of a CI build
+	@export DATABRICKS_AUTH_TYPE=pat DBT_CI_SCHEMA=$(DBT_CI_SCHEMA) DBT_DATABRICKS_TOKEN="$(CI_TOKEN)"; \
+	  $(DBT) deps $(DBT_ARGS) && \
+	  $(DBT) run-operation drop_ci_schemas $(DBT_ARGS) --target ci
+
+bundle-validate:  ## Check the bundle for dev and prod without deploying (prod runs as rpde-cicd)
+	databricks bundle validate -t dev
+	BUNDLE_VAR_cicd_application_id=$${BUNDLE_VAR_cicd_application_id:-$$($(TF_DBX) output -raw cicd_application_id)} \
+	  databricks bundle validate -t prod
+
+# CD on merge to main (.github/workflows/cd.yml). Prod is a catalog on the shared
+# infrastructure (ADR-0003), so these name the prod target directly and leave RPDE_ENV,
+# which names the Azure resources, as it is. They run as rpde-cicd, not as you.
+prod-deploy:  ## CD: deploy the bundle to the prod target (needs BUNDLE_VAR_cicd_application_id)
+	databricks bundle deploy -t prod
+
+prod-bronze:  ## CD: run the prod bronze job (all new raw files and events) and wait for it
+	databricks bundle run -t prod bronze_files
+
+dbt-prod:  ## CD: dbt build on rpde_prod: seeds, snapshot, models and every test
+	@export DATABRICKS_AUTH_TYPE=pat DBT_DATABRICKS_TOKEN="$(CI_TOKEN)"; \
+	  $(DBT) deps $(DBT_ARGS) && \
+	  $(DBT) build $(DBT_ARGS) --target prod
 
 # Local Airflow (Astro CLI + Docker) in orchestration/. The image gets dbt, the railpulse
 # code and the dbt project from the uv lock files; orchestration/.env holds its secrets.
