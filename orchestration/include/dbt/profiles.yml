@@ -1,0 +1,34 @@
+# dbt profiles inside the Airflow image. Containers cannot open a browser for the OAuth login
+# that `make dbt-*` uses, so they authenticate with a token from the container environment
+# (orchestration/.env, written by `make airflow-env`). Defaults let `dbt parse` run at
+# image build time, when no environment is set; parse never connects.
+# Cosmos builds its own profile from the Airflow connection; edr uses "elementary" below.
+railpulse:
+  target: "{{ env_var('RPDE_ENV', 'dev') }}"
+  outputs:
+    dev: &dev
+      type: databricks
+      host: "{{ env_var('DATABRICKS_HOST', 'parse-only.azuredatabricks.net') | replace('https://', '') }}"
+      http_path: "{{ env_var('DATABRICKS_WAREHOUSE_HTTP_PATH', '/sql/1.0/warehouses/parse-only') }}"
+      token: "{{ env_var('DATABRICKS_TOKEN', 'parse-only') }}"
+      catalog: rpde_dev
+      schema: silver
+      threads: 4
+    prod:
+      <<: *dev
+      catalog: rpde_prod
+
+elementary:
+  target: "{{ env_var('RPDE_ENV', 'dev') }}"
+  outputs:
+    dev: &edr_dev
+      type: databricks
+      host: "{{ env_var('DATABRICKS_HOST', 'parse-only.azuredatabricks.net') | replace('https://', '') }}"
+      http_path: "{{ env_var('DATABRICKS_WAREHOUSE_HTTP_PATH', '/sql/1.0/warehouses/parse-only') }}"
+      token: "{{ env_var('DATABRICKS_TOKEN', 'parse-only') }}"
+      catalog: rpde_dev
+      schema: elementary
+      threads: 4
+    prod:
+      <<: *edr_dev
+      catalog: rpde_prod

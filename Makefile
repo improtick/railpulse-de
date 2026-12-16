@@ -11,7 +11,9 @@ export
         claims-up claims-down claims-psql claims-simulate claims-extract \
         bundle-deploy stream-bronze stream-replay test-spark bronze-files bronze-reset \
         dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh \
-        dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report dbt-show
+        dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report dbt-show \
+        airflow-env airflow-build airflow-start airflow-restart airflow-stop airflow-test \
+        airflow-backfill
 
 RPDE_ENV ?= dev
 MY_IP ?= $(shell curl -s https://api.ipify.org)
@@ -42,7 +44,7 @@ DBT := uv run --project transform dbt
 DBT_ARGS := --project-dir transform --profiles-dir transform
 
 help:  ## Show available commands
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' Makefile | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
 
 setup:  ## Install Python deps and git hooks
 	uv sync
@@ -206,6 +208,47 @@ dbt-elementary:  ## Create Elementary's tables once (test results, run history)
 dbt-report:  ## Elementary data quality report (HTML in edr_target/, opens in the browser)
 	uv run --project transform edr report --project-dir transform --profiles-dir transform \
 	  --profile-target $(RPDE_ENV)
+
+# Local Airflow (Astro CLI + Docker) in orchestration/. The image gets dbt, the railpulse
+# code and the dbt project from the uv lock files; orchestration/.env holds its secrets.
+AIRFLOW_BUILD := orchestration/include/build
+
+airflow-env:  ## Write orchestration/.env: Databricks token, Slack, claims DB, 6-day raw SAS, bronze job id
+	uv run python -m railpulse.orchestration.env_file
+
+airflow-build:  ## Prepare the Airflow image inputs: locked requirements, railpulse wheel, dbt project
+	rm -rf $(AIRFLOW_BUILD) && mkdir -p $(AIRFLOW_BUILD)/transform
+	uv export --frozen --no-dev --no-emit-project --format requirements.txt -q \
+	  -o $(AIRFLOW_BUILD)/railpulse-requirements.txt
+	uv export --project transform --frozen --no-emit-project --format requirements.txt -q \
+	  -o $(AIRFLOW_BUILD)/dbt-requirements.txt
+	uv build --wheel -q -o $(AIRFLOW_BUILD)
+	cp -R transform/analyses transform/macros transform/models transform/seeds transform/snapshots \
+	  transform/tests transform/dbt_project.yml transform/packages.yml transform/package-lock.yml \
+	  $(AIRFLOW_BUILD)/transform/
+	@ls $(AIRFLOW_BUILD)
+
+airflow-start: airflow-build  ## Build the image and start Airflow (UI http://localhost:8080)
+	cd orchestration && astro dev start
+
+airflow-restart: airflow-build  ## Rebuild and restart after a change to dbt models or railpulse code
+	cd orchestration && astro dev restart
+
+airflow-stop:  ## Stop Airflow (its metadata database is kept)
+	cd orchestration && astro dev stop
+
+airflow-test: airflow-build  ## DAG integrity and unit tests inside the Airflow image
+	cd orchestration && astro dev pytest
+
+airflow-backfill:  ## Rebuild past service days in gold, e.g. make airflow-backfill FROM=2026-12-10 TO=2026-12-12
+	@test -n "$(FROM)" || { echo "Usage: make airflow-backfill FROM=2026-12-10 [TO=2026-12-12]"; exit 1; }
+	@# docker exec, not astro dev run: it shows Airflow's error messages. The prep step works
+	@# around an Airflow 3.3.2 deadline bug (see orchestration/include/rpde/backfill_prep.py).
+	@sched="$$(docker ps -qf name=scheduler)"; test -n "$$sched" || { echo "Airflow is not running: make airflow-start"; exit 1; }; \
+	docker exec "$$sched" python -m include.rpde.backfill_prep rpde_daily && \
+	docker exec "$$sched" airflow backfill create --dag-id rpde_daily \
+	  --from-date $(FROM) --to-date $(or $(TO),$(FROM))T23:59:59 \
+	  --reprocess-behavior completed --max-active-runs 1
 
 test-spark:  ## Spark tests on a local Spark (needs Java; CI runs them too)
 	uv run --group spark pytest tests/spark

@@ -1,0 +1,9 @@
+# Applied by `astro dev start`. Pools only: connections and secrets come from
+# orchestration/.env (git-ignored), never from this committed file.
+airflow:
+  connections: []
+  pools:
+    - pool_name: databricks_sql
+      pool_slot: 4
+      pool_description: Tasks that query the SQL warehouse (dbt models, gold checks)
+  variables: []
