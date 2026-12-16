@@ -13,7 +13,11 @@ export
         dbt-setup dbt-debug dbt-silver dbt-freshness dbt-full-refresh \
         dbt-gold dbt-build dbt-backfill dbt-elementary dbt-report dbt-show \
         airflow-env airflow-build airflow-start airflow-restart airflow-stop airflow-test \
-        airflow-backfill dbt-ci dbt-ci-clean bundle-validate dbt-ci dbt-ci-clean bundle-validate prod-deploy prod-bronze dbt-prod
+        airflow-backfill dbt-ci dbt-ci-clean bundle-validate prod-deploy prod-bronze dbt-prod
+
+# CI/CD (ADR-0013): dbt-ci builds one sample day of dev bronze into rpde_dev.<DBT_CI_SCHEMA>_*;
+# CI passes its own token, locally your az login gets a short-lived one (2ff814a6-... is the
+# Azure Databricks app id). It is used as a plain bearer token (auth type pat).
 
 DBT_CI_SCHEMA ?= ci_local
 DATABRICKS_APP_ID := 2ff814a6-3304-4ab8-85cb-cd0e6f879c1d

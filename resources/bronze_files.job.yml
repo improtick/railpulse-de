@@ -23,7 +23,9 @@ resources:
         - task_key: openboards
           depends_on: [{task_key: setup}]
           environment_key: default
-          max_retries: 1  # a new column stops Auto Loader once; the retry uses the new schema
+          # Each new JSON field stops Auto Loader once and the retry uses the wider schema. A first
+          # load into a new environment replays the whole history and meets them all at once.
+          max_retries: 3
           min_retry_interval_millis: 60000
           spark_python_task:
             python_file: ../pipelines/bronze_files.py
