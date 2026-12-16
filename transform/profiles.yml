@@ -15,9 +15,21 @@ railpulse:
       type: databricks
       host: "{{ env_var('DATABRICKS_HOST') | replace('https://', '') }}"
       http_path: "{{ env_var('DATABRICKS_WAREHOUSE_HTTP_PATH') }}"
+      # CD (GitHub Actions) passes a short-lived Entra token for rpde-cicd; empty locally,
+      # so you log in through the browser as before
+      token: "{{ env_var('DBT_DATABRICKS_TOKEN', '') }}"
       auth_type: oauth
       catalog: rpde_prod
       schema: silver
+      threads: 4
+    # Pull-request checks: rpde_dev, but only in ci_<name>_* schemas (macros/ci.sql)
+    ci:
+      type: databricks
+      host: "{{ env_var('DATABRICKS_HOST') | replace('https://', '') }}"
+      http_path: "{{ env_var('DATABRICKS_WAREHOUSE_HTTP_PATH') }}"
+      token: "{{ env_var('DBT_DATABRICKS_TOKEN') }}"
+      catalog: rpde_dev
+      schema: "{{ env_var('DBT_CI_SCHEMA', 'ci_local') }}"
       threads: 4
 
 # The Elementary CLI (edr) reads the test history from the "elementary" schema.

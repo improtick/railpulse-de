@@ -1,7 +1,11 @@
 name: ci
 
+# Every pull request: code checks, Spark tests, Airflow DAG tests, Terraform checks, and a
+# full dbt build on one sample day of data in throwaway rpde_dev.ci_pr_<n>_* schemas.
+# Closing the pull request drops those schemas. ADR-0013 explains the design.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
 
@@ -15,6 +19,7 @@ concurrency:
 jobs:
   python:
     name: python-quality
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -31,3 +36,121 @@ jobs:
         run: uv run pre-commit run --all-files --show-diff-on-failure
         env:
           SKIP: no-commit-to-branch
+
+  spark:
+    name: spark-tests
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"  # Spark 4 needs Java 17 or later
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked --group spark
+      - run: make test-spark
+
+  airflow:
+    name: airflow-dags
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      # Same image as `make airflow-start`, so the DAGs are parsed with the real Airflow,
+      # Cosmos and dbt manifest. Plain docker here; locally `make airflow-test` uses astro.
+      - run: make airflow-build
+      - run: docker build -t rpde-airflow orchestration
+      - run: docker run --rm --entrypoint python rpde-airflow -m pytest tests
+
+  terraform:
+    name: terraform
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive infra
+      # No backend and no cloud login: checks the code only. Apply stays manual (ADR-0013).
+      - run: |
+          for stack in azure databricks; do
+            terraform -chdir=infra/$stack init -backend=false -input=false
+            terraform -chdir=infra/$stack validate
+          done
+
+  data:
+    name: dbt-ci
+    # Dependabot pull requests get no OIDC token, so they skip the data check.
+    if: >-
+      github.event_name == 'pull_request' && github.event.action != 'closed'
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write  # GitHub OIDC token -> Azure managed identity rpde-dev-cicd-id
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_WAREHOUSE_HTTP_PATH: ${{ vars.DATABRICKS_WAREHOUSE_HTTP_PATH }}
+      RPDE_SUFFIX: ${{ secrets.RPDE_SUFFIX }}
+      ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+      BUNDLE_VAR_cicd_application_id: ${{ vars.AZURE_CLIENT_ID }}
+      DBT_CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true  # the identity has no Azure roles, only Databricks rights
+      - uses: databricks/setup-cli@v1.31.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: make bundle-validate
+      # Clean first, so every run is a full build from the sample, never an incremental one.
+      - run: make dbt-ci-clean dbt-ci
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dbt-ci-target
+          path: |
+            transform/target/run_results.json
+            transform/target/manifest.json
+            transform/logs/dbt.log
+          if-no-files-found: ignore
+
+  data-cleanup:
+    name: dbt-ci-cleanup
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed'
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_WAREHOUSE_HTTP_PATH: ${{ vars.DATABRICKS_WAREHOUSE_HTTP_PATH }}
+      DBT_CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}  # the PR's own code: it has the macros
+      - uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: make dbt-ci-clean

@@ -8,3 +8,4 @@ budget_start_date = "2026-12-01T00:00:00Z"
 eventhubs_enabled = true
 postgres_sku      = "B_Standard_B2s"
 postgres_enabled  = false
+github_repository = "improtick/railpulse-de"

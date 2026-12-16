@@ -4,7 +4,7 @@ sources:
   - name: bronze
     description: Bronze Delta tables written by the bronze job (Segment 07); raw values, typed lightly.
     database: "{{ target.database }}"
-    schema: bronze
+    schema: "{{ target.schema ~ '_bronze' if target.name == 'ci' else 'bronze' }}"
     config:
       loaded_at_field: _ingested_ts
     tables:

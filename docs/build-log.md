@@ -50,3 +50,4 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-16 | Seg 12 run results | Full night 19 min 22 s; backfill 15 Dec 14,988 rows = keys before and after, `_loaded_utc` moved | ADR-0012 Results |
 | 2026-12-16 | Backfill 14 Dec: gate red, 0 stop events | The stream never captured 14 Dec (Event Hubs keeps 1 day); a backfill cannot create missing source data | Replay window documented in ADR-0012 and the runbook |
 | 2026-12-16 | Runbook check "connections in Admin → Connections" was wrong | Airflow 3 does not list connections that come from environment variables | Check with `airflow connections get` instead |
+| 2026-12-16 | `make format`/`check`: 39 ruff errors in `orchestration/.astro/test_dag_integrity_default.py` | Astro-generated file (do not edit) was inside ruff's scope; `--fix` changed it | `extend-exclude` + `force-exclude` for `orchestration/.astro`; original restored from astro-cli v1.48.1 |

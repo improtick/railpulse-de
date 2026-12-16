@@ -67,3 +67,27 @@ variable "postgres_enabled" {
   type        = bool
   default     = false
 }
+
+
+variable "github_repository" {
+  description = "GitHub repository that may deploy, as OWNER/NAME."
+  type        = string
+}
+
+variable "github_owner_id" {
+  description = "Numeric GitHub id of the repository owner (part of the OIDC subject)."
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_owner_id))
+    error_message = "github_owner_id must be the numeric id, e.g. from api.github.com/repos/OWNER/NAME."
+  }
+}
+
+variable "github_repo_id" {
+  description = "Numeric GitHub id of the repository (part of the OIDC subject)."
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repo_id))
+    error_message = "github_repo_id must be the numeric id, e.g. from api.github.com/repos/OWNER/NAME."
+  }
+}

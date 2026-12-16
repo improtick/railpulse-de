@@ -13,3 +13,5 @@ output "eventhub_fqdn" { value = var.eventhubs_enabled ? module.streaming[0].fqd
 output "databricks_workspace_url" { value = module.databricks_workspace.workspace_url }
 output "databricks_workspace_resource_id" { value = module.databricks_workspace.workspace_id }
 output "databricks_access_connector_id" { value = module.databricks_workspace.access_connector_id }
+output "tenant_id" { value = data.azurerm_client_config.current.tenant_id }
+output "cicd_client_id" { value = module.cicd.client_id }
