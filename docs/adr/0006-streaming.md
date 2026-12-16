@@ -23,7 +23,9 @@ is seen about 15 times; only changes are news. Raw files stay the complete recor
   seen in 15 polls has one id, a real change (new delay, platform, cancellation) a new one.
 - **Consumer = Structured Streaming on serverless, Trigger.AvailableNow**, through the
   Kafka endpoint with a Unity Catalog service credential (no keys). Offsets live in the
-  checkpoint; the consumer group `databricks-bronze` only names the reader in Event Hubs.
+  checkpoint. Each bundle target has its own Kafka consumer group (`databricks-bronze`,
+  `databricks-bronze-prod`, ADR-0013): Spark queries that share a group id and run at the
+  same time each read only part of the data.
   Serverless supports only AvailableNow, so the job runs on a schedule (Airflow later),
   which also costs nothing between runs.
 - **Four steps, four checkpoints:** raw Kafka records → decoded events deduplicated with

@@ -103,3 +103,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 ### Fixed
 - Multi-model dbt tests ran inside one model's build and compared new silver with old gold: they now run after all their models.
 - `make airflow-backfill` works around the Airflow 3.3.2 deadline bug on clear and shows Airflow's own errors.
+
+## [0.13.0] - 2026-12-16
+### Added
+- GitHub OIDC identity for CI/CD: Azure managed identity `rpde-dev-cicd-id` (federated credentials for pull requests and the `prod` environment, no Azure roles) and Databricks service principal `rpde-cicd` with least-privilege grants (Terraform).
+- CI: five required checks: `python-quality`, `spark-tests`, `airflow-dags` (real Airflow image), `terraform` (fmt/validate), `dbt-ci` (bundle validate plus a full dbt build on one sample day in `ci_pr_<n>_*` schemas, dropped when the pull request closes).
+- dbt `ci` target, `ci_sample` and `drop_ci_schemas` macros, `make dbt-ci|dbt-ci-clean|bundle-validate`.
+- CD on merge to `main` (`cd.yml`): bundle deploy to the `prod` target (production mode, runs as `rpde-cicd`), prod bronze job, `dbt build --target prod`; `make prod-deploy|prod-bronze|dbt-prod`; GitHub environment `prod`.
+- ADR-0013 and `docs/cicd.md` (runbook).
+### Changed
+- Prod batch runs on demand (schedules paused); `bronze-train-events` runs daily at 18:00 UTC in dev and prod (was 12:00).
+- Each bundle target reads Event Hubs with its own Kafka consumer group.
+- `openboards` bronze task retries 3 times (a first load meets every past schema change).
+- pyarrow 23.0.1 in the `spark` group (CVE-2026-25087).
+### Fixed
+- CI on `main` was cancelled by the pull-request-closed run of the same merge (concurrency group per event and pull request).

@@ -15,10 +15,10 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-15 | Budget 400 "invalid email addresses" | placeholder in .env | set ALERT_EMAIL |
 | 2026-12-15 | Postgres SkuNotAvailable (B1ms, B2s) | Azure for Students blocks Burstable PG in southeastasia | postgres_enabled=false; claims DB in Docker (ADR-0003) |
 | 2026-12-15 | tfvars "Missing newline after argument" | echo appended to a line without newline | edit the file directly |
-- 2026-12-15 seg-03: DB Timetables API answered 401 "Cannot find valid subscription" → DB replaced it with OpenBoards; client rewritten, app subscribed to OpenBoards.
-- 2026-12-15 seg-03: DB Open Data portal no longer lists Haltestellendaten → official 2020 CSV from a GitHub mirror.
-- 2026-12-15 seg-03: `source .env` failed on a `<placeholder>` → `.env.example` uses empty values.
-- 2026-12-15 seg-03: OpenBoards truncates at 50 entries per transport type in a 3 h window → ingestion will use 30 min windows.
+| 2026-12-15 | Seg 03: DB Timetables API answered 401 "Cannot find valid subscription" | DB replaced it with OpenBoards | client rewritten, app subscribed to OpenBoards. |
+| 2026-12-15 | Seg 03: DB Open Data portal no longer lists Haltestellendaten | | official 2020 CSV from a GitHub mirror. |
+| 2026-12-15 | Seg 03: `source .env` failed on a `<placeholder>` | | `.env.example` uses empty values. |
+| 2026-12-15 | Seg 03: OpenBoards truncates at 50 entries per transport type in a 3 h window | | ingestion will use 30 min windows. |
 | 2026-12-15 | `func: command not found` | Homebrew tap not trusted, versioned formula not linked | `brew trust azure/functions`, `brew link --overwrite azure/functions/azure-functions-core-tools@4` |
 | 2026-12-15 | `func publish`: "Can't determine project language" | Publishing from a generated build folder | Add `--python` to the publish command |
 | 2026-12-15 | App unhealthy; 403 MAC signature on `azure-webjobs-secrets` | azurerm adds key-based `AzureWebJobsStorage` and `DEPLOYMENT_STORAGE_CONNECTION_STRING` (issue #29993); storage keys disabled | `make function-settings` + `lifecycle.ignore_changes` in the module |
@@ -43,11 +43,22 @@ Every error, fix and changed decision. Feeds the runbook and quick-fix table.
 | 2026-12-16 | `[DIVIDE_BY_ZERO]` in `bad_day_streaks` on Databricks | ANSI mode; the engine can compute a division before the `HAVING` guard removes zero rows | `try_divide` in all analyses (lessons row 26) |
 | 2026-12-16 | `TABLE_OR_VIEW_NOT_FOUND` for `perf_stop_event_unclustered` | Step 4b (create the unclustered copy) was skipped | Run 4b first, then the queries |
 | 2026-12-16 | Performance numbers | Measured in Query History / `DESCRIBE HISTORY` | MERGE 125.8 s to 5.5 s; key filters 446 MB to 60 MB read; broadcast join 2.67 s to 1.05 s (docs/performance.md) |
-| 2026-12-16 | Seg 12 | `make airflow-test`: 8 failed with `OperationalError: no such table: dag` | `DagBag.get_dag()` reads the metadata DB, which is empty in the test container | Tests read `dagbag.dags[...]` (parse only, no DB) |
-| 2026-12-16 | Seg 12 | `make help` showed "Makefile" as every target name | `-include .env` adds `.env` to `MAKEFILE_LIST`, so grep printed file-name prefixes | `grep -hE ... Makefile` |
-| 2026-12-16 | Seg 12 | rpde_daily: reconcile test failed inside `stop_event` build | Cosmos ran a multi-model test inside one model's `dbt build`, before gold was rebuilt | `RenderConfig(should_detach_multiple_parents_tests=True)` + DAG test |
-| 2026-12-16 | Seg 12 | `make airflow-backfill`: TypeError, then AlreadyRunningBackfill | Airflow 3.3.2 bug: clearing a finished run with an open queued-at deadline; each failed create left an empty backfill | `include/rpde/backfill_prep.py` before every backfill; run CLI via `docker exec` so errors show; remove on Airflow 3.4 |
+| 2026-12-16 | Seg 12: `make airflow-test`: 8 failed with `OperationalError: no such table: dag` | `DagBag.get_dag()` reads the metadata DB, which is empty in the test container | Tests read `dagbag.dags[...]` (parse only, no DB) |
+| 2026-12-16 | Seg 12: `make help` showed "Makefile" as every target name | `-include .env` adds `.env` to `MAKEFILE_LIST`, so grep printed file-name prefixes | `grep -hE ... Makefile` |
+| 2026-12-16 | Seg 12: rpde_daily: reconcile test failed inside `stop_event` build | Cosmos ran a multi-model test inside one model's `dbt build`, before gold was rebuilt | `RenderConfig(should_detach_multiple_parents_tests=True)` + DAG test |
+| 2026-12-16 | Seg 12: `make airflow-backfill`: TypeError, then AlreadyRunningBackfill | Airflow 3.3.2 bug: clearing a finished run with an open queued-at deadline; each failed create left an empty backfill | `include/rpde/backfill_prep.py` before every backfill; run CLI via `docker exec` so errors show; remove on Airflow 3.4 |
 | 2026-12-16 | Seg 12 run results | Full night 19 min 22 s; backfill 15 Dec 14,988 rows = keys before and after, `_loaded_utc` moved | ADR-0012 Results |
 | 2026-12-16 | Backfill 14 Dec: gate red, 0 stop events | The stream never captured 14 Dec (Event Hubs keeps 1 day); a backfill cannot create missing source data | Replay window documented in ADR-0012 and the runbook |
 | 2026-12-16 | Runbook check "connections in Admin → Connections" was wrong | Airflow 3 does not list connections that come from environment variables | Check with `airflow connections get` instead |
 | 2026-12-16 | `make format`/`check`: 39 ruff errors in `orchestration/.astro/test_dag_integrity_default.py` | Astro-generated file (do not edit) was inside ruff's scope; `--fix` changed it | `extend-exclude` + `force-exclude` for `orchestration/.astro`; original restored from astro-cli v1.48.1 |
+| 2026-12-16 | Seg 13: 39.82 USD of Databricks spend | A classic all-purpose cluster from Seg 11 kept running | Terminated; serverless only from now on |
+| 2026-12-16 | Seg 13: `Error: Module not installed` on `make infra-fmt` | New Terraform module needs `terraform init` | `make infra-init` before plan/apply after adding a module |
+| 2026-12-16 | Seg 13: first `dbt-ci` failed in 41 s, "dbt expects 2 packages" | Clean step ran a dbt macro before `dbt deps` on a fresh runner | `dbt deps` inside `make dbt-ci-clean` |
+| 2026-12-16 | Seg 13: ruleset "targeting 0 branches" | Ruleset had no target, so new checks were not required | Target: default branch; 5 required checks |
+| 2026-12-16 | Seg 13: first `cd` failed after 26 min, `UNKNOWN_FIELD_EXCEPTION` (`reliefBy`) | Prod replayed all raw history and met two new JSON fields; the task had 1 retry | Re-run failed jobs; `openboards` retries 3 |
+| 2026-12-16 | Seg 13: person could not read `rpde_prod.ops.pipeline_runs` | Prod tables are owned by the service principal | Read the job run output via the Run URL; read roles in Seg 14 |
+| 2026-12-16 | Seg 13: `ci` on main cancelled after 1 s at merge | Push run and PR-closed run shared one concurrency group | Group per pull request and event; cancel only PR runs |
+| 2026-12-16 | Seg 13: audit found dev and prod streams on one Kafka group id | Spark: concurrent queries with one group id each read part of the data | `eventhub_group` per bundle target |
+| 2026-12-16 | Seg 13: prod stream paused, Event Hubs keeps 1 day | Prod schedules paused to save credit | `bronze-train-events` daily in prod too (18:00 UTC) |
+| 2026-12-16 | Seg 13: Dependabot High, pyarrow 22.0.0 | CVE-2026-25087 (not reachable from Python, still patched) | pyarrow 23.0.1 |
+| 2026-12-16 | Seg 13 results | PR checks about 6 min; `dbt-ci` PASS=180 WARN=2; prod `dbt-prod` PASS=179 WARN=3, same warnings and unknown-station share as dev; deploy 19 min 14 s | ADR-0013 |
