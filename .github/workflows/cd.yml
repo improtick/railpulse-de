@@ -29,6 +29,8 @@ concurrency:
 jobs:
   deploy:
     name: deploy-prod
+    # Repository variable DATA_CHECKS=off: the cloud is gone, nothing to deploy to.
+    if: vars.DATA_CHECKS != 'off'
     runs-on: ubuntu-latest
     environment: prod  # OIDC subject ...:environment:prod; the environment allows main only
     timeout-minutes: 120
