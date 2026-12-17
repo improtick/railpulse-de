@@ -96,6 +96,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' && github.event.action != 'closed'
       && github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.DATA_CHECKS != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
