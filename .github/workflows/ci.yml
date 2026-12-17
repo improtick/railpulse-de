@@ -91,10 +91,12 @@ jobs:
 
   data:
     name: dbt-ci
-    # Dependabot pull requests get no OIDC token, so they skip the data check.
+    # Dependabot pull requests get no OIDC token, so they skip the data check. The repository
+    # variable DATA_CHECKS=off skips it too, while the cloud is gone (skipped = passed).
     if: >-
       github.event_name == 'pull_request' && github.event.action != 'closed'
       && github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.DATA_CHECKS != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -136,6 +138,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' && github.event.action == 'closed'
       && github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.DATA_CHECKS != 'off'
     runs-on: ubuntu-latest
     permissions:
       contents: read

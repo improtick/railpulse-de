@@ -128,3 +128,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [C
 - ADR-0014, `docs/governance.md` (roles, record of processing, TOMs, Löschkonzept, erasure runbook), GDPR terms in the glossary.
 ### Fixed
 - The user could not read `rpde_prod` tables owned by the CI/CD identity.
+
+## [0.15.0] - 2026-12-17
+### Added
+- README: business question, architecture, results with real numbers, engineering results, limits, costs, repo map, how to run, what I learned, German summary, CI badge.
+### Changed
+- The Azure for Students credit ran out on 17 Dec 2026 and the subscription was disabled. The repository variable `DATA_CHECKS=off` skips `dbt-ci`, `dbt-ci-cleanup` and the prod deploy; code checks still run on every pull request.
