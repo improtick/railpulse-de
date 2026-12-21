@@ -50,7 +50,7 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
-      - uses: databricks/setup-cli@v1.31.0
+      - uses: databricks/setup-cli@v1.32.0
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
