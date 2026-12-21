@@ -27,7 +27,7 @@ dev = [
     "polars==2.2.0",
 ]
 spark = [
-    "pyspark==4.0.1",
+    "pyspark==4.3.0",
     "delta-spark==4.0.1",
     "pandas==2.3.3",
     "pyarrow==23.0.1",
