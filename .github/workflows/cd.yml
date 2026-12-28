@@ -45,7 +45,7 @@ jobs:
       BUNDLE_VAR_cicd_application_id: ${{ vars.AZURE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v7
-      - uses: azure/login@v3.1.0
+      - uses: azure/login@v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -61,7 +61,7 @@ jobs:
         timeout-minutes: 60
       # The GitHub OIDC assertion behind the first login is only valid for minutes; log in
       # again so dbt gets a fresh token even after a long bronze run.
-      - uses: azure/login@v3.1.0
+      - uses: azure/login@v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
